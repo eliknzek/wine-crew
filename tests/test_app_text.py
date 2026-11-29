@@ -31,9 +31,9 @@ def test_signed_html_isolates_the_signed_number():
 
 
 def test_value_sentence():
-    assert ad.value_sentence(9.081) == "9.1 נקודות מעל הניקוד שצפוי ליין כזה במחיר הזה"
-    assert ad.value_sentence(-0.42) == "0.4 נקודות מתחת לניקוד שצפוי ליין כזה במחיר הזה"
-    assert ad.value_sentence(0.04) == ad.value_sentence(-0.04) == "בדיוק הניקוד שצפוי ליין כזה במחיר הזה"
+    assert ad.value_sentence(9.081) == "9.1 נקודות מעל הציון שצפוי ליין כזה במחיר הזה"
+    assert ad.value_sentence(-0.42) == "0.4 נקודות מתחת לציון שצפוי ליין כזה במחיר הזה"
+    assert ad.value_sentence(0.04) == ad.value_sentence(-0.04) == "בדיוק הציון שצפוי ליין כזה במחיר הזה"
 
 
 def _metrics(mae):
@@ -63,11 +63,11 @@ def test_prediction_range_rounds_inward_and_clips():
 
 def test_prediction_sentence():
     assert ad.prediction_sentence(89.0, (-2.78, 2.63)) == \
-        "ב-8 מתוך 10 יינות דומים, הניקוד האמיתי היה בין 87 ל-91."
+        "ב-8 מתוך 10 יינות דומים, ציון המבקרים היה בין 87 ל-91."
 
 
 def test_glossary_has_every_term():
-    assert set(ad.GLOSSARY) == {"ציון שווי", "ניקוד צפוי", "חציון", "out-of-fold", "MAE"}
+    assert set(ad.GLOSSARY) == {"ציון המבקרים", "ציון שווי", "ציון צפוי", "חציון", "out-of-fold", "MAE"}
     assert all(text.strip() for text in ad.GLOSSARY.values())
     assert "ליין כזה במחיר הזה" in ad.GLOSSARY["ציון שווי"]
 
@@ -165,9 +165,9 @@ def test_curve_sentence_flat_from_60():
     curve = _curve([(15, 85.0), (30, 88.0), (60, 90.0), (90, 90.2), (120, 90.3), (150, 90.4)])
     assert ad.curve_sentence(curve, 15, 150) == (
         "לפי המודל, יין כזה במחיר $30 צפוי לקבל בערך 3.0 נקודות יותר. "
-        "לפי המודל, מעל $60 הניקוד הצפוי כמעט לא עולה (פחות מ-0.5 נקודה עד $150).")
+        "לפי המודל, מעל $60 הציון הצפוי כמעט לא עולה (פחות מ-0.5 נקודה עד $150).")
     assert ad.curve_sentence(curve, 60, 150) == \
-        "לפי המודל, מעל $60 הניקוד הצפוי כמעט לא עולה (פחות מ-0.5 נקודה עד $150)."
+        "לפי המודל, מעל $60 הציון הצפוי כמעט לא עולה (פחות מ-0.5 נקודה עד $150)."
 
 
 def test_curve_sentence_beyond_band_and_falling():
@@ -176,9 +176,9 @@ def test_curve_sentence_beyond_band_and_falling():
         "לפי המודל, יין כזה במחיר $52 (המחיר הגבוה בטווח הנתונים) צפוי לקבל בערך 0.8 נקודות יותר."
     assert ad.curve_sentence(curve, 300, 52) is None
     falling = _curve([(10, 88.0), (20, 87.5), (40, 87.0)])                  # falling counts as flat
-    assert ad.curve_sentence(falling, 10, 40).startswith("לפי המודל, מעל $10 הניקוד הצפוי כמעט לא עולה")
+    assert ad.curve_sentence(falling, 10, 40).startswith("לפי המודל, מעל $10 הציון הצפוי כמעט לא עולה")
     same_then_up = _curve([(10, 88.0), (20, 88.02), (40, 91.0)])
-    assert ad.curve_sentence(same_then_up, 10, 40) == "לפי המודל, יין כזה במחיר $20 צפוי לקבל ניקוד כמעט זהה."
+    assert ad.curve_sentence(same_then_up, 10, 40) == "לפי המודל, יין כזה במחיר $20 צפוי לקבל ציון כמעט זהה."
 
 
 # --------------------------------------------------------------------------- similar wines
@@ -303,18 +303,19 @@ def test_wine_props_lists_every_property():
     assert ad.wine_props({**wine, "vintage": float("nan")})[-1] == ("בציר", ad.UNKNOWN)
 
 
-def _hero_brightest_pixel():
-    """The brightest pixel of the hero photo actually used (the url in style.css)."""
+def _hero_brightest_pixels():
+    """The brightest pixel of each hero photo in use (the --hero-photo urls in style.css)."""
     import re
 
     from PIL import Image
 
     from wine_crew.config import REPO_ROOT
     css = (REPO_ROOT / "app" / "style.css").read_text()
-    name = re.search(r'\.st-key-hero \{[^}]*url\("app/static/([^"]+)"\)', css, re.S).group(1)
-    image = Image.open(REPO_ROOT / "app" / "static" / name).convert("RGB")
-    pixels = list(image.getdata())
-    return max(pixels, key=_luminance)
+    names = re.findall(r'--hero-photo: url\("app/static/([^"]+)"\)', css)
+    assert names == ["hero-cellar-wide.webp", "hero-cellar-tall.webp"]
+    images = [Image.open(REPO_ROOT / "app" / "static" / name).convert("RGB") for name in names]
+    return [max((color for _, color in image.getcolors(image.width * image.height)), key=_luminance)
+            for image in images]
 
 
 def _overlay_on(pixel, rgb, alpha):
@@ -322,25 +323,25 @@ def _overlay_on(pixel, rgb, alpha):
 
 
 def test_hero_overlay_is_just_dark_enough_for_white_text():
-    """Worst case: the brightest pixel of the hero photo under the overlay. The CSS alpha is the
+    """Worst case: the brightest pixel of each hero photo under the overlay. The CSS alpha is the
     lowest that still gives white text 4.5:1 there, plus a small margin, so the photo stays visible."""
     rgb = tuple(int(v) for v in _css_value("hero-overlay-rgb").split(","))
     alpha = float(_css_value("hero-overlay-min"))
-    brightest = _hero_brightest_pixel()
-    lowest = next(a / 100 for a in range(101)
-                  if contrast_ratio("#FFFFFF", _overlay_on(brightest, rgb, a / 100)) >= 4.5)
-    # The cellar photo has pure white pixels (the light at the end of the arch), so this equals
-    # the theoretical worst case of a white pixel.
-    assert brightest == (255, 255, 255) and lowest == 0.60
-    assert contrast_ratio("#FFFFFF", _overlay_on(brightest, rgb, alpha)) >= 4.5
-    assert lowest < alpha <= lowest + 0.05
+    for brightest in _hero_brightest_pixels():
+        lowest = next(a / 100 for a in range(101)
+                      if contrast_ratio("#FFFFFF", _overlay_on(brightest, rgb, a / 100)) >= 4.5)
+        # Both photos have pure white pixels (the ceiling lights), so this equals the theoretical
+        # worst case of a white pixel.
+        assert brightest == (255, 255, 255) and lowest == 0.60
+        assert contrast_ratio("#FFFFFF", _overlay_on(brightest, rgb, alpha)) >= 4.5
+        assert lowest < alpha <= lowest + 0.02
 
 
 
 # --------------------------------------------------------------------------- dashboard
 
 def _eda():
-    return {"row_count": 111537, "overall_median_price": 25.0, "overall_median_points": 88.0,
+    return {"row_count": 111537, "points": {"min": 80.0, "max": 100.0}, "overall_median_price": 25.0, "overall_median_points": 88.0,
             "by_country": [{"name": "US", "count": 50, "share_pct": 45.04},
                            {"name": "Italy", "count": 15, "share_pct": 13.9},
                            {"name": "France", "count": 16, "share_pct": 14.6},

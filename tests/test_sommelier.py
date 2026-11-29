@@ -10,6 +10,7 @@ import pytest
 
 from wine_crew import app_data as ad
 from wine_crew import sommelier as som
+from wine_crew import wine_colors
 from wine_crew.config import REPO_ROOT, load_config, resolve_path
 
 CONFIG = load_config()
@@ -104,11 +105,12 @@ def test_tool_choice_runs_the_real_prediction_and_shows_the_answer(tools):
     province = tools.call("predict_score", {"country": "Argentina", "variety": "Malbec", "price": 20})["inputs"]["province"]
     expected = ad.predict_points(model, metrics, {"price": 20.0, "vintage": None, "country": "Argentina",
                                                   "province": province, "variety": "Malbec", "region_1": ad.UNKNOWN})
-    assert f"{round(expected, 1)}" in shown and shown != som.FALLBACK
+    assert f"הוא {ad.whole_points(expected)} " in shown and shown != som.FALLBACK       # the number on the card
+    assert str(round(expected, 1)) not in shown
     assert [(e["role"], e["text"]) for e in state["shown"]] == [("user", som.SAMPLE_QUESTIONS[1]), ("assistant", shown)]
     [card] = state["shown"][1]["blocks"]                                    # the prediction card, from the tool
     low, high = ad.prediction_range(expected, ad.residual_band(ad.load_ranking(CONFIG)))
-    assert card["type"] == "prediction" and card["predicted_points"] == round(expected, 1)
+    assert card["type"] == "prediction" and card["predicted_points"] == ad.whole_points(expected)
     assert card["score"] == ad.score_text(expected) and f"בין {low} ל-{high}" in card["sentence"]
     assert state["count"] == 1 and len(client.requests) == 2
     first = client.requests[0]
@@ -337,7 +339,7 @@ def test_panel_without_a_key_shows_the_message_and_the_rest_works(app):
     assert som.TITLE in head and som.DISCLOSURE in head and som.DEMO_LABEL not in head
     assert not any('class="karmi-invite"' in h.proto.body for h in app.get("html"))  # opened: no more ring
     app.button(key="predict").click().run()                                 # the site still works
-    assert any(m.label == "ניקוד צפוי" for m in app.metric)
+    assert any(m.label == "ציון צפוי" for m in app.metric)
 
 
 def test_demo_mode_shows_its_label_and_answers_a_sample(app, monkeypatch):
@@ -375,8 +377,11 @@ def test_css_turns_every_karmi_animation_off_for_reduced_motion():
     css = (REPO_ROOT / "app" / "style.css").read_text(encoding="utf-8")
     start = css.index("@media (prefers-reduced-motion: reduce)")
     block = css[start:css.index("\n}\n", start)]
-    assert ".st-key-karmi" in block and ".karmi-typing span" in block and "animation: none" in block
-    for name in ("karmi-float", "karmi-ring", "karmi-blink"):
+    assert ".st-key-karmi" in block and "animation: none" in block
+    for part in (".karmi-think-dots i", ".karmi-think-rotate span"):
+        assert part in block[:block.index("animation: none")]
+    assert ".karmi-think-rotate span:first-child { opacity: 1; }" in block
+    for name in ("karmi-float", "karmi-ring", "karmi-blink", "karmi-line"):
         assert f"@keyframes {name}" in css
 
 
@@ -389,13 +394,25 @@ LOCAL_KEY = som.load_api_key(None, env_file=REPO_ROOT / ".env")   # environment,
 @needs_artifacts
 @pytest.mark.skipif(not LOCAL_KEY, reason="needs OPENAI_API_KEY (environment or .env)")
 def test_real_model_answers_with_numbers_from_the_tools(tools):
+    """One prediction (the text agrees with the card) and two searches by color."""
     client = som.make_client(LOCAL_KEY, environ={})
-    reply = som.ask(client, som.SAMPLE_QUESTIONS[1], [], tools, model=CONFIG["llm"]["model"],
-                    temperature=CONFIG["llm"]["temperature"])
-    assert reply.ok, reply.text
-    assert "predict_score" in reply.tools_used
-    print("\nanswer:", reply.text, "\nusage:", reply.usage,
-          f"\ncost: ${som.usage_cost(reply.usage, CONFIG['llm']['price_per_million']):.6f}")
+    replies = {}
+    for question in (som.SAMPLE_QUESTIONS[1], "יין אדום מצרפת עד $30", "יין לבן עד $20"):
+        replies[question] = reply = som.ask(client, question, [], tools, model=CONFIG["llm"]["model"],
+                                            temperature=CONFIG["llm"]["temperature"])
+        print("\nquestion:", question, "\nanswer:", reply.text, "\ntools:", reply.tools_used,
+              [c["function"]["arguments"] for m in reply.messages for c in m.get("tool_calls") or []],
+              "\nusage:", reply.usage,
+              f"\ncost: ${som.usage_cost(reply.usage, CONFIG['llm']['price_per_million']):.6f}")
+    assert all(reply.ok for reply in replies.values())
+    predicted, red, white = replies.values()
+    assert "predict_score" in predicted.tools_used and "86.5" not in predicted.text
+    for reply, color in ((red, "red"), (white, "white")):
+        sent = [json.loads(c["function"]["arguments"]) for m in reply.messages for c in m.get("tool_calls") or []]
+        assert any(a.get("color") == color and not a.get("varieties") for a in sent)      # rule 5 of the prompt
+        assert "ask_choice" not in reply.tools_used and reply.note == som.COLOR_NOTE
+        [block] = reply.blocks
+        assert block["wines"] and all(wine_colors.variety_color(w["variety"]) == color for w in block["wines"])
 
 
 def test_display_isolates_latin_names_and_signed_numbers_only_for_display():
@@ -409,6 +426,18 @@ def test_display_isolates_latin_names_and_signed_numbers_only_for_display():
 # --------------------------------------------------------------------------- Karmi's video
 
 VIDEO = REPO_ROOT / "app" / "static" / "karmi-loop.webm"
+
+
+def test_thinking_video_is_a_small_silent_vp9_webm_with_a_still_for_reduced_motion():
+    data = (REPO_ROOT / "app" / "static" / "karmi-think.webm").read_bytes()
+    assert data[:4] == b"\x1a\x45\xdf\xa3" and b"webm" in data[:64] and b"V_VP9" in data
+    assert not any(codec in data for codec in (b"A_OPUS", b"A_VORBIS", b"A_AAC"))   # no audio track
+    assert len(data) <= 60 * 1024
+    source = (REPO_ROOT / "app" / "thinking.py").read_text(encoding="utf-8")
+    assert 'src="app/static/karmi-think.webm"' in source and 'poster="app/static/karmi-face.webp"' in source
+    for attribute in ("autoplay", "muted", "loop", "playsinline", 'media="(prefers-reduced-motion: no-preference)"',
+                      'class="karmi-video"'):          # .karmi-video is hidden under reduced motion (below)
+        assert attribute in source
 
 
 def test_karmi_video_is_a_small_silent_vp9_webm_used_by_the_panel():
@@ -466,8 +495,8 @@ def test_exclude_rose_drops_marrenon_and_the_like_and_keeps_them_without_it(tool
     without = tools.call("find_value_wines", {**args, "exclude_rose": True})
     assert marrenon in [w["title"] for w in with_rose["wines"]]
     assert marrenon not in [w["title"] for w in without["wines"]]
-    assert not any(som.ROSE.search(w["title"]) or som.ROSE.search(w["variety"]) for w in without["wines"])
-    assert without["matching_wines"] < with_rose["matching_wines"] and without["filters"]["exclude_rose"]
+    assert not any(wine_colors.ROSE.search(w["title"]) or wine_colors.ROSE.search(w["variety"]) for w in without["wines"])
+    assert without["matching_wines"] < with_rose["matching_wines"] and without["filters"]["color"] == "red"
     similar = tools.call("similar_wines", {"country": "France", "variety": "Merlot", "price": 12, "exclude_rose": True})
     assert marrenon not in [w["title"] for w in similar["wines"]]
     assert marrenon in [w["title"] for w in tools.call(
@@ -476,35 +505,136 @@ def test_exclude_rose_drops_marrenon_and_the_like_and_keeps_them_without_it(tool
 
 @needs_artifacts
 def test_red_wine_answer_says_the_color_comes_from_the_variety(tools):
-    assert 'exclude_rose=true' in som.SYSTEM_PROMPT and som.COLOR_NOTE in som.SYSTEM_PROMPT
     reply = som.ask(som.DemoClient(), som.SAMPLE_QUESTIONS[0], [], tools, model="demo")
     assert reply.ok and reply.text.endswith(som.COLOR_NOTE) and "Rosé" not in reply.text   # added by ask()
 
 
-@needs_artifacts
-def test_exclude_rose_without_varieties_asks_for_varieties_instead_of_returning_any_color(tools):
-    result = tools.call("find_value_wines", {"max_price": 30, "countries": ["France"], "exclude_rose": True})
-    assert "wines" not in result and "varieties" in result["error"]
-    assert "Bordeaux-style Red Blend" in result["error"] and "Rosé" not in result["error"]
+# --------------------------------------------------------------------------- search by color (wine_colors)
+
+def _wines(result):
+    ranking = ad.load_ranking(CONFIG).set_index("rank")
+    return [ranking.loc[w["rank"]] for w in result["wines"]]
 
 
-def test_color_note_is_added_once_only_for_color_questions_with_a_wine_search():
-    note = som.COLOR_NOTE
-    assert som.with_color_note("יין אדום מצרפת עד $30", "רשימה", ["find_value_wines"]).endswith("\n\n" + note)
-    assert som.with_color_note("יינות לבנים זולים", "רשימה", ["find_value_wines"]).endswith(note)
-    assert som.with_color_note("a rosé please", "list", ["similar_wines"]).endswith(note)
-    assert som.with_color_note("יין מצרפת עד $30", "רשימה", ["find_value_wines"]) == "רשימה"     # no color asked
-    assert som.with_color_note("מה זה יין אדום?", "הסבר", ["explain_term"]) == "הסבר"            # no wine search
-    assert som.with_color_note("יין אדום", f"רשימה\n\n{note}", ["find_value_wines"]).count(note) == 1
+def test_the_prompt_passes_a_color_and_never_picks_varieties():
+    rule5, rule10 = (next(line for line in som.SYSTEM_PROMPT.splitlines() if line.startswith(f"{n}.")) for n in (5, 10))
+    assert "color" in rule5 and "אל תבחר זנים בעצמך" in rule5 and "color" in rule10
+    assert "exclude_rose" not in som.SYSTEM_PROMPT and "בחר את הזנים" not in som.SYSTEM_PROMPT
+    spec = next(t for t in som.Tools.SPECS if t["function"]["name"] == "find_value_wines")["function"]["parameters"]
+    assert spec["properties"]["color"]["enum"] == ["red", "white", "rose"] and "exclude_rose" not in spec["properties"]
 
 
 @needs_artifacts
-def test_red_request_from_the_model_gets_the_color_line_and_no_rose(tools):
-    args = {"max_price": 30, "countries": ["France"], "varieties": ["Merlot", "Syrah"], "exclude_rose": True}
-    client = FakeClient(calls(("find_value_wines", args)), text("הנה יינות אדומים ששווים את המחיר:"))
+@pytest.mark.parametrize("color", wine_colors.COLORS)
+def test_a_color_returns_only_wines_of_that_color(tools, color):
+    result = tools.call("find_value_wines", {"max_price": 30, "limit": 10, "color": color})
+    wines = _wines(result)
+    assert len(wines) == 10 and result["filters"]["color"] == color
+    for wine in wines:
+        rose = bool(wine_colors.ROSE.search(wine["title"]) or wine_colors.ROSE.search(wine["variety"]))
+        assert rose == (color == "rose"), wine["title"]
+        if color != "rose":
+            assert wine_colors.variety_color(wine["variety"]) == color, wine["variety"]
+    full = ad.load_ranking(CONFIG)
+    expected = ad.filter_ranking(full[wine_colors.color_mask(full, color)], price_max=30, top=10)
+    assert [w["title"] for w in result["wines"]] == list(expected["title"])
+
+
+@needs_artifacts
+def test_a_color_with_a_named_variety_is_both(tools):
+    result = tools.call("find_value_wines", {"max_price": 40, "varieties": ["Pinot Noir"], "color": "white", "limit": 5})
+    assert result["matching_wines"] == 0
+    result = tools.call("find_value_wines", {"max_price": 40, "varieties": ["Malbec"], "color": "red", "limit": 5})
+    assert result["wines"] and {w["variety"] for w in result["wines"]} == {"Malbec"}
+
+
+@needs_artifacts
+def test_an_unknown_color_is_refused(tools):
+    assert "color" in tools.call("find_value_wines", {"max_price": 30, "color": "orange"})["error"]
+
+
+@needs_artifacts
+def test_the_bug_a_red_request_without_varieties_searches_instead_of_asking_for_a_variety(tools):
+    """Before: exclude_rose without varieties returned an error listing varieties, which Karmi
+    passed on to the user as a question."""
+    for args in ({"max_price": 30, "countries": ["France"], "exclude_rose": True},
+                 {"max_price": 30, "countries": ["France"]}):
+        client = FakeClient(calls(("find_value_wines", args)), text("הנה יינות אדומים:"))
+        state = som.new_state()
+        shown = run(state, "יין אדום מצרפת עד $30", client, tools)
+        result = last_tool_result(client.requests[1]["messages"])
+        assert "error" not in result and result["filters"]["color"] == "red"
+        assert all(wine_colors.variety_color(w["variety"]) == "red" and w["country"] == "France" for w in result["wines"])
+        assert [b["type"] for b in state["shown"][1]["blocks"]] == ["wines"] and shown.endswith(som.COLOR_NOTE)
+
+
+@needs_artifacts
+def test_varieties_the_model_picked_for_a_color_are_dropped_and_the_users_are_kept(tools):
+    def searched(question, varieties):
+        client = FakeClient(calls(("find_value_wines", {"max_price": 30, "varieties": varieties})), text("הנה:"))
+        run(som.new_state(), question, client, tools)
+        return last_tool_result(client.requests[1]["messages"])["filters"]
+    assert searched("יין לבן עד $30", ["Chardonnay", "Riesling"]) == {
+        "max_price": 30.0, "min_price": None, "countries": [], "varieties": [], "color": "white"}
+    assert searched("יין אדום עד $30 מזן Malbec", ["Malbec", "Syrah"])["varieties"] == ["Malbec"]
+    assert searched("מלבק אדום עד $30", ["Malbec"])["varieties"] == ["Malbec"]           # in Hebrew letters
+    assert searched("יין עד $30", ["Malbec"]) == {"max_price": 30.0, "min_price": None, "countries": [],
+                                                  "varieties": ["Malbec"], "color": None}     # no color: as sent
+
+
+@needs_artifacts
+def test_a_color_request_never_shows_variety_buttons(tools):
+    client = FakeClient(calls(("ask_choice", {"field": "variety", "country": "France"})),
+                        calls(("find_value_wines", {"max_price": 30, "countries": ["France"]})), text("הנה:"))
     state = som.new_state()
-    shown = run(state, som.SAMPLE_QUESTIONS[0], client, tools)
-    assert shown.endswith(som.COLOR_NOTE) and "Rosé" not in shown
+    run(state, "יין אדום מצרפת עד $30", client, tools)
+    refused = json.loads(next(m["content"] for m in client.requests[1]["messages"] if m["role"] == "tool"))
+    assert "color=red" in refused["error"]
+    assert [b["type"] for b in state["shown"][1]["blocks"]] == ["wines"]
+
+
+@needs_artifacts
+def test_the_color_is_kept_while_a_budget_is_chosen(tools):
+    state = som.new_state()
+    run(state, "יין אדום מצרפת", FakeClient(calls(("ask_choice", {"field": "budget"})), text("ועד כמה?")), tools)
+    client = FakeClient(calls(("find_value_wines", {"max_price": 30, "countries": ["France"]})), text("הנה:"))
+    run(state, "עד $30", client, tools)
+    assert last_tool_result(client.requests[1]["messages"])["filters"]["color"] == "red"
+
+
+@pytest.mark.parametrize("question, color", [
+    ("יין אדום מצרפת עד $30", "red"), ("יינות אדומים", "red"), ("a red wine", "red"), ("יין לבן עד $20", "white"),
+    ("יינות לבנים זולים", "white"), ("רוזה", "rose"), ("a rosé please", "rose"),
+    ("יין אדום או לבן", None), ("יין מצרפת", None), ("מה זה ציון שווי?", None)])
+def test_question_color(question, color):
+    assert som.question_color(question) == color
+
+
+def test_color_note_only_after_a_search_by_color_and_once():
+    note = som.COLOR_NOTE
+    assert som.with_color_note("רשימה", True) == f"רשימה\n\n{note}"
+    assert som.with_color_note(f"רשימה\n\n{note}", True).count(note) == 1
+    assert som.with_color_note("רשימה", False) == "רשימה"
+    assert som.with_color_note(f"רשימה\n\n{note}", False) == "רשימה"                 # written without a search
+
+
+@needs_artifacts
+def test_the_note_the_model_wrote_without_a_color_search_is_removed(tools):
+    client = FakeClient(calls(("find_value_wines", {"max_price": 30, "countries": ["France"]})),
+                        text(f"הנה יינות:\n\n{som.COLOR_NOTE}"))
+    state = som.new_state()
+    assert som.COLOR_NOTE not in run(state, "יין מצרפת עד $30", client, tools)
+    assert state["shown"][1]["note"] == ""
+    asked = FakeClient(text(f"יין אדום הוא יין. {som.COLOR_NOTE}"))
+    assert som.COLOR_NOTE not in run(som.new_state(), "מה זה יין אדום?", asked, tools)
+
+
+@needs_artifacts
+def test_the_exact_prediction_is_not_an_allowed_number(tools):
+    """The tool gives the rounded score of the card, so "86.5" is not in any tool result."""
+    client = FakeClient(calls(("predict_score", {"country": "Argentina", "variety": "Malbec", "price": 20})),
+                        text("הציון הצפוי הוא 86.5."), text("הציון הצפוי הוא 87."))
+    assert run(som.new_state(), som.SAMPLE_QUESTIONS[1], client, tools) == "הציון הצפוי הוא 87."
 
 
 # --------------------------------------------------------------------------- cards and quick choices
@@ -535,7 +665,7 @@ def test_wine_cards_come_from_the_tool_with_the_right_numbers(tools):
         import html as html_lib
 
         assert html_lib.escape(wine.title) in page and ad.money(wine.price) in page
-        assert ad.signed_html(round(wine.value_score, 1)) in page and f">{wine.points} · {ad.score_label(wine.points)}<" in page
+        assert ad.signed_html(round(wine.value_score, 1)) in page and f">{ad.critics_score(wine.points)}<" in page
     assert '<bdi dir="ltr">' in page
 
 
@@ -564,7 +694,7 @@ def test_choice_buttons_offer_only_options_from_the_data(tools):
     assert [o["send"] for o in italy["options"]] == list(
         ranking.loc[ranking["country"] == "Italy", "variety"].value_counts().head(6).index)
     red = tools.call("ask_choice", {"field": "variety", "country": "France", "exclude_rose": True})
-    assert not any(som.ROSE.search(o["send"]) for o in red["all"])
+    assert not any(wine_colors.ROSE.search(o["send"]) for o in red["all"])
     countries = tools.call("ask_choice", {"field": "country"})
     assert all(o["label"] == ad.country_label(o["label"].split(" (")[-1].rstrip(")")) for o in countries["options"])
     budget = tools.call("ask_choice", {"field": "budget"})
@@ -626,7 +756,7 @@ def test_css_animates_only_the_buttons_drawing_never_the_panel():
             continue
         parts = [p.strip() for p in selector.split(",")]
         assert not any(p in (".st-key-karmi",) or "stPopoverBody" in p or "karmi_panel" in p for p in parts), selector
-        assert all(p.endswith(("::before", "::after")) or "karmi-typing" in p for p in parts), selector
+        assert all(p.endswith(("::before", "::after")) or "karmi-think" in p or p.endswith(".hero-arrow span") for p in parts), selector
     stop = re.search(r"\.st-key-karmi:has\(\.karmi-open\) button::before,\s*"
                      r"\.st-key-karmi:has\(\.karmi-open\) button::after\s*\{([^}]*)\}", css)
     assert stop and "animation: none" in stop.group(1)
@@ -658,8 +788,10 @@ def test_prompt_keeps_color_requests_away_from_variety_buttons():
 @pytest.mark.parametrize("term, key", [
     ("ציון שווי", "ציון שווי"), ("ציון השווי", "ציון שווי"), ("value score", "ציון שווי"),
     ("value_score", "ציון שווי"), ("Value-Score?", "ציון שווי"), ("MAE", "MAE"),
-    ("שגיאה ממוצעת", "MAE"), ("השגיאה הממוצעת", "MAE"), ("ניקוד צפוי", "ניקוד צפוי"),
-    ("הניקוד הצפוי", "ניקוד צפוי"), ("חציון", "חציון"), ("median", "חציון"),
+    ("שגיאה ממוצעת", "MAE"), ("השגיאה הממוצעת", "MAE"), ("ציון צפוי", "ציון צפוי"),
+    ("הציון הצפוי", "ציון צפוי"), ("ניקוד צפוי", "ציון צפוי"), ("הניקוד הצפוי", "ציון צפוי"),
+    ("ציון המבקרים", "ציון המבקרים"), ("ניקוד", "ציון המבקרים"), ("הניקוד", "ציון המבקרים"),
+    ("מה זה ניקוד?", "ציון המבקרים"), ("points", "ציון המבקרים"), ("ציון", "ציון המבקרים"), ("חציון", "חציון"), ("median", "חציון"),
     ("out-of-fold", "out-of-fold"), ("out of fold", "out-of-fold"),
 ])
 @needs_artifacts
@@ -669,19 +801,19 @@ def test_every_form_of_a_term_returns_its_explanation(tools, term, key):
 
 
 @needs_artifacts
-@pytest.mark.parametrize("word", [label for _, label in ad.SCORE_SCALE] + ["דרגות הניקוד", "סולם"])
+@pytest.mark.parametrize("word", [label for _, label in ad.SCORE_SCALE] + ["דרגות הציון", "דרגות הניקוד", "סולם"])
 def test_score_words_return_the_rating_scale(tools, word):
     result = tools.call("explain_term", {"term": word})
-    assert result["term"] == "דרגות הניקוד"
+    assert result["term"] == "דרגות הציון"
     assert [(r["from_points"], r["label"]) for r in result["scale"]] == list(ad.SCORE_SCALE)
 
 
 @needs_artifacts
 def test_unknown_term_offers_the_available_terms_instead_of_no_explanation(tools):
     result = tools.call("explain_term", {"term": "בננה"})
-    assert "error" not in result and result["available_terms"] == [*ad.GLOSSARY, "דרגות הניקוד"]
+    assert "error" not in result and result["available_terms"] == [*ad.GLOSSARY, "דרגות הציון"]
     spec = next(t for t in som.Tools.SPECS if t["function"]["name"] == "explain_term")
-    assert spec["function"]["parameters"]["properties"]["term"]["enum"] == [*ad.GLOSSARY, "דרגות הניקוד"]
+    assert spec["function"]["parameters"]["properties"]["term"]["enum"] == [*ad.GLOSSARY, "דרגות הציון"]
     assert "available_terms" in som.SYSTEM_PROMPT
 
 
@@ -703,7 +835,7 @@ def test_answer_is_split_around_the_cards():
 @needs_artifacts
 def test_red_answer_order_is_opening_note_cards_closing(tools, app, monkeypatch):
     client = FakeClient(calls(("find_value_wines", {"max_price": 30, "countries": ["France"],
-                                                     "varieties": ["Syrah"], "exclude_rose": True})),
+                                                     "color": "red"})),
                         text("הנה כמה מהם:\nאם תרצו, אפשר לחפש גם בזנים אחרים."))
     state = som.new_state()
     run(state, som.SAMPLE_QUESTIONS[0], client, tools)

@@ -182,7 +182,8 @@ def test_theme_fonts():
     theme = tomllib.loads((REPO_ROOT / ".streamlit" / "config.toml").read_text())["theme"]
     assert theme["font"].startswith("Heebo:https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700")
     assert theme["headingFont"].startswith(
-        "Frank Ruhl Libre:https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700")
+        "Frank Ruhl Libre:https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&")
+    assert set(theme["headingFontWeights"]) == {700}     # the only heading weight loaded
     assert "codeFont" not in theme                   # code and the run id stay monospace
 
 

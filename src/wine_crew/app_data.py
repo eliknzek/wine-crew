@@ -23,12 +23,12 @@ from wine_crew.config import load_config, resolve_path
 UNKNOWN = "לא ידוע"
 # Same names and order as eda_tools.CHART_NAMES (not imported: it pulls in matplotlib).
 CHART_TITLES_HE = {
-    "points_distribution": "התפלגות הניקוד",
+    "points_distribution": "התפלגות ציון המבקרים",
     "price_distribution_log": "התפלגות המחיר (סקאלה לוגריתמית)",
-    "points_vs_log_price": "ניקוד מול מחיר",
-    "by_country": "ניקוד חציוני ומחיר חציוני לפי מדינה",
-    "by_variety": "ניקוד חציוני ומחיר חציוני לפי זן",
-    "points_by_vintage": "ניקוד לפי בציר",
+    "points_vs_log_price": "ציון המבקרים מול מחיר",
+    "by_country": "ציון מבקרים חציוני ומחיר חציוני לפי מדינה",
+    "by_variety": "ציון מבקרים חציוני ומחיר חציוני לפי זן",
+    "points_by_vintage": "ציון המבקרים לפי בציר",
     "missing_values": "ערכים חסרים לפי עמודה",
 }
 
@@ -349,6 +349,29 @@ def localize_countries(text: str) -> str:
     return text
 
 
+# The artifacts (insights.md, model_card.md, evaluation_report.md) say "ניקוד"; the site says
+# "ציון המבקרים" ("ציון" before an adjective). Applied in this order.
+DISPLAY_TERMS = [
+    ("נקודות ניקוד", "נקודות"),
+    ("הניקוד החציוני", "ציון המבקרים החציוני"), ("ניקוד חציוני", "ציון מבקרים חציוני"),
+    ("הניקוד הצפוי", "הציון הצפוי"), ("ניקוד צפוי", "ציון צפוי"),
+    ("הניקוד שצפוי", "הציון שצפוי"), ("הניקוד שחזה", "הציון שחזה"), ("הניקוד שהמודל", "הציון שהמודל"),
+    ("הניקוד הגבוה", "הציון הגבוה"), ("ניקוד גבוה", "ציון גבוה"), ("ניקוד נמוך", "ציון נמוך"),
+    ("הניקוד בפועל", "ציון המבקרים"), ("ניקוד בפועל", "ציון המבקרים"),
+    ("את ניקוד WineEnthusiast של יין", "את הציון שמבקרי WineEnthusiast נותנים ליין"),
+    ("ניקוד WineEnthusiast", "ציון המבקרים של WineEnthusiast"),
+    ("הניקוד שלהם", "הציון שלהם"), ("הניקוד שלו", "הציון שלו"),
+    ("הניקוד", "ציון המבקרים"), ("ניקוד", "ציון המבקרים"),
+]
+
+
+def display_terms(text: str) -> str:
+    """Text from the artifacts (or from the model) in the site's words. Display only; no number changes."""
+    for old, new in DISPLAY_TERMS:
+        text = text.replace(old, new)
+    return text
+
+
 def tokens_text(tokens: dict[str, int]) -> str:
     """One Hebrew line for the run's counted LLM usage."""
     return (f"{tokens.get('requests', 0):,} בקשות · טוקני קלט: {tokens.get('input_tokens', 0):,} "
@@ -364,18 +387,29 @@ POINTS_MIN, POINTS_MAX = 80, 100
 
 # One plain sentence per term, shown as a ⓘ (help=) next to it.
 GLOSSARY = {
-    "ציון שווי": "כמה נקודות היין קיבל מעל הניקוד שצפוי ליין כזה במחיר הזה (או מתחת, כשהציון שלילי). "
+    "ציון המבקרים": "הציון שמבקרי WineEnthusiast נתנו ליין בטעימה.",
+    "ציון שווי": "כמה נקודות היין קיבל מעל הציון שצפוי ליין כזה במחיר הזה (או מתחת, כשהציון שלילי). "
                  "\"יין כזה\": אותו מקור, זן ובציר.",
-    "ניקוד צפוי": "הניקוד שהמודל נותן ליין לפי המחיר, המקור, הזן והבציר, בלי לטעום אותו.",
+    "ציון צפוי": "הציון שהמודל נותן ליין לפי המחיר, המקור, הזן והבציר, בלי לטעום אותו.",
     "חציון": "הערך האמצעי: חצי מהיינות מעליו וחצי מתחתיו.",
     "out-of-fold": "התחזית לכל יין באה ממודל שלא ראה את היין הזה באימון, כך שהיא לא \"מכירה את התשובה\".",
-    "MAE": "השגיאה הממוצעת, בנקודות ניקוד, בין התחזית לניקוד האמיתי. ככל שהיא נמוכה יותר, המודל מדויק יותר.",
+    "MAE": "השגיאה הממוצעת, בנקודות, בין התחזית לציון המבקרים האמיתי. ככל שהיא נמוכה יותר, המודל מדויק יותר.",
 }
 
 
 def _clip_points(value: float) -> int:
     """Round half up (82.5 -> 83, not Python's banker's 82) and clip to 80-100."""
     return int(min(max(math.floor(value + 0.5), POINTS_MIN), POINTS_MAX))
+
+
+def whole_points(value: float) -> int:
+    """A score as the cards show it: a whole number, 80-100."""
+    return _clip_points(value)
+
+
+def critics_score(points: float) -> str:
+    """"ציון המבקרים 97 · יוצא דופן": a score that says what it is (cards; the table has a heading)."""
+    return f"ציון המבקרים {_clip_points(points)} · {score_label(points)}"
 
 
 def score_label(points: float) -> str:
@@ -389,13 +423,19 @@ def score_text(points: float) -> str:
     return f"{_clip_points(points)}: {score_label(points)}"
 
 
+def table_score(points: float) -> str:
+    """score_text for a table cell: right-to-left as one unit, and padded so that sorting the
+    column as text keeps the order of the numbers (" 97" before "100")."""
+    return f"\u2067{score_text(points).rjust(len(score_text(points)) + (points < 100))}\u2069"
+
+
 def value_sentence(score: float) -> str:
     """value_score in words: how far above (or below) the points expected for such a wine at this price."""
     shown = round(float(score), 1)
     if shown == 0:
-        return "בדיוק הניקוד שצפוי ליין כזה במחיר הזה"
+        return "בדיוק הציון שצפוי ליין כזה במחיר הזה"
     side = "מעל ה" if shown > 0 else "מתחת ל"
-    return f"{abs(shown):.1f} נקודות {side}ניקוד שצפוי ליין כזה במחיר הזה"
+    return f"{abs(shown):.1f} נקודות {side}ציון שצפוי ליין כזה במחיר הזה"
 
 
 def signed(value: float) -> str:
@@ -413,6 +453,26 @@ def signed_html(value: float) -> str:
 def model_mae(metrics: dict[str, Any]) -> float:
     """Test MAE of the selected model."""
     return float(metrics["models"][metrics["selected"]]["test"]["mae"])
+
+
+def landing_numbers(eda: dict[str, Any] | None, metrics: dict[str, Any] | None) -> dict[str, Any]:
+    """The numbers of the opening and the numbers strip, from eda_summary.json (row_count,
+    points.min / max, country_bias.n_countries) and metrics.json (test MAE of the selected model).
+    A number that is not in the artifacts is left out."""
+    out: dict[str, Any] = {}
+    eda = eda or {}
+    if eda.get("row_count") is not None:
+        out["row_count"] = int(eda["row_count"])
+    points = eda.get("points") or {}
+    if points.get("min") is not None and points.get("max") is not None:
+        out["points_min"], out["points_max"] = int(points["min"]), int(points["max"])
+    if (eda.get("country_bias") or {}).get("n_countries") is not None:
+        out["n_countries"] = int(eda["country_bias"]["n_countries"])
+    try:
+        out["mae"] = model_mae(metrics)
+    except (KeyError, TypeError, ValueError):
+        pass
+    return out
 
 
 def accuracy_sentence(metrics: dict[str, Any]) -> str:
@@ -439,7 +499,7 @@ def prediction_range(points: float, band: tuple[float, float]) -> tuple[int, int
 
 def prediction_sentence(points: float, band: tuple[float, float]) -> str:
     low, high = prediction_range(points, band)
-    return f"ב-8 מתוך 10 יינות דומים, הניקוד האמיתי היה בין {low} ל-{high}."
+    return f"ב-8 מתוך 10 יינות דומים, ציון המבקרים היה בין {low} ל-{high}."
 
 
 # --------------------------------------------------------------------------- the Flow, step by step
@@ -567,7 +627,7 @@ def flat_from(curve: pd.DataFrame, top: float) -> float | None:
 def curve_sentence(curve: pd.DataFrame, chosen: float, top: float) -> str | None:
     """One or two sentences computed from the curve; worded as what the model expects, not as cause."""
     flat = flat_from(curve, top)
-    flat_text = (f"לפי המודל, מעל {money(flat)} הניקוד הצפוי כמעט לא עולה "
+    flat_text = (f"לפי המודל, מעל {money(flat)} הציון הצפוי כמעט לא עולה "
                  f"(פחות מ-{FLAT_GAIN:g} נקודה עד {money(top)}).") if flat is not None else None
     if flat is not None and chosen >= flat:
         return flat_text
@@ -580,7 +640,7 @@ def curve_sentence(curve: pd.DataFrame, chosen: float, top: float) -> str | None
         if gain >= 0.05:
             parts.append(f"לפי המודל, יין כזה במחיר {money(other)}{where} צפוי לקבל בערך {gain:.1f} נקודות יותר.")
         else:
-            parts.append(f"לפי המודל, יין כזה במחיר {money(other)}{where} צפוי לקבל ניקוד כמעט זהה.")
+            parts.append(f"לפי המודל, יין כזה במחיר {money(other)}{where} צפוי לקבל ציון כמעט זהה.")
     if flat_text:
         parts.append(flat_text)
     return " ".join(parts) or None
@@ -650,8 +710,8 @@ def variety_rank_sentence(pct: int, variety: str, count: int) -> str:
 
 CSV_COLUMNS = {
     "rank": "דירוג כללי", "title": "יין", "country": "מדינה", "province": "מחוז", "region_1": "אזור",
-    "variety": "זן", "vintage": "בציר", "price": "מחיר ($)", "points": "ניקוד", "label": "דרגה",
-    "predicted": "ניקוד צפוי", "value_score": "ציון שווי",
+    "variety": "זן", "vintage": "בציר", "price": "מחיר ($)", "points": "ציון המבקרים", "label": "דרגה",
+    "predicted": "ציון צפוי", "value_score": "ציון שווי",
 }
 
 
@@ -681,6 +741,21 @@ def short_title(title: Any, max_chars: int = 40) -> str:
 
 WINE_PROPS = [("country", "מדינה"), ("province", "מחוז"), ("region_1", "אזור"), ("variety", "זן"),
               ("vintage", "בציר")]
+
+
+def text_width(values, minimum: int = 112) -> int:
+    """A table column width (px) that fits the longest of these values: the grid cannot wrap text
+    and its automatic width cuts long names. About 7.4px per character of the 14px body font."""
+    longest = max((len(str(v)) for v in values), default=0)
+    return max(minimum, round(longest * 7.4) + 22)
+
+
+def title_layout(country_width: int, variety_width: int) -> tuple[int, int]:
+    """(column width, longest name in characters) of the wine name in the value table: what the
+    other columns leave of the 1010px the table has in the narrowest window that shows it (1181px),
+    between 300 and 370px. A longer name is cut, so it fits."""
+    width = min(370, max(300, 1010 - 270 - country_width - variety_width))
+    return width, int(width / 6.7)
 
 
 def wine_props(wine) -> list[tuple[str, str]]:
@@ -738,13 +813,16 @@ def learned_kpis(eda: dict[str, Any]) -> list[dict[str, str]]:
     """The four KPI tiles of 'מה למדנו', every number from eda_summary.json. Labels are short
     (one or two lines at 375px) and have no parentheses that would mix directions; the unit or
     scale is in the help text."""
+    numbers = landing_numbers(eda, None)
+    scale = (f"בסולם של WineEnthusiast, מ-{numbers['points_min']} עד {numbers['points_max']}. "
+             if "points_min" in numbers else "בסולם של WineEnthusiast. ")
     return [
         {"label": "יינות אחרי ניקוי", "value": f"{int(eda['row_count']):,}",
          "help": "מספר היינות שנשארו בנתונים אחרי הסרת כפילויות ושורות בלי מחיר, מדינה או זן."},
         {"label": "מחיר חציוני לבקבוק", "value": money(eda["overall_median_price"]),
          "help": f"בדולרים. {GLOSSARY['חציון']}"},
-        {"label": "ניקוד חציוני", "value": f"{float(eda['overall_median_points']):g}",
-         "help": f"בסולם של WineEnthusiast, מ-80 עד 100. {GLOSSARY['חציון']}"},
+        {"label": "ציון מבקרים חציוני", "value": f"{float(eda['overall_median_points']):g}",
+         "help": f"{scale}{GLOSSARY['חציון']}"},
         {"label": "משלוש המדינות המובילות", "value": f"{top_countries_share(eda)}%",
          "help": "אחוז מכלל היינות בנתונים שמגיעים משלוש המדינות עם הכי הרבה יינות."},
     ]
@@ -768,9 +846,9 @@ def how_kpis(summary: dict[str, Any], metrics: dict[str, Any] | None) -> list[di
             # delta: compared with the baseline guess; the unit (score points) is in the help
             {"label": "שגיאת המודל", "value": f"{selected['mae']:.2f}",
              "delta": f"{diff:+.2f} מהבסיס", "delta_color": "inverse",
-             "help": f"MAE בנקודות ניקוד, בקבוצת הבדיקה. {GLOSSARY['MAE']}"},
+             "help": f"MAE בנקודות, בקבוצת הבדיקה. {GLOSSARY['MAE']}"},
             {"label": "מקדם R²", "value": f"{round_for_display(selected['r2']):.2f}",
-             "help": "בקבוצת הבדיקה: כמה מהשונות בניקוד המודל מסביר. 0 כמו ניחוש הבסיס, 1 מושלם."},
+             "help": "בקבוצת הבדיקה: כמה מהשונות בציון המבקרים המודל מסביר. 0 כמו ניחוש הבסיס, 1 מושלם."},
         ]
     return tiles
 

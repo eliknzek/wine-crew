@@ -37,7 +37,7 @@ def test_app_loads_with_four_tabs(app):
     assert [t.label for t in app.tabs] == TABS
     assert any("passed" in s.value for s in app.success)
     assert len(app.dataframe) >= 3              # checks, model comparison, value wines
-    assert any("ניקוד חציוני" in m.value for m in app.markdown)   # insights.md rendered
+    assert any("ציון מבקרים חציוני" in m.value for m in app.markdown)   # insights.md rendered
 
 
 def test_overview_is_readable(app):
@@ -66,14 +66,14 @@ def test_prediction_form(app):
     app.selectbox(key="form_vintage").select(2010)
     app.button(key="predict").click().run()
     assert not app.exception, app.exception
-    metric = next(m for m in app.metric if m.label == "ניקוד צפוי")
+    metric = next(m for m in app.metric if m.label == "ציון צפוי")
     data = ad.load_all(CONFIG)
     expected = ad.predict_points(ad.load_model(CONFIG), data["metrics"], {
         "price": 40.0, "vintage": 2010, "country": "France", "province": "Bordeaux",
         "variety": "Bordeaux-style Red Blend", "region_1": ad.UNKNOWN})
     assert 80 <= expected <= 100
     assert metric.value == ad.score_text(expected)                      # "89: טוב מאוד"
-    assert metric.proto.help == ad.GLOSSARY["ניקוד צפוי"]
+    assert metric.proto.help == ad.GLOSSARY["ציון צפוי"]
     band = ad.residual_band(ad.load_ranking(CONFIG))                     # from value_ranking.csv
     assert any(m.value == ad.prediction_sentence(expected, band) for m in app.markdown)
     assert sum(ad.score_text(expected) in m.value for m in app.markdown) == 0   # the score is shown once, in the metric
@@ -86,17 +86,21 @@ def test_value_filter(app):
     assert not app.exception
     table = next(d for d in app.dataframe if "value_score" in d.value.columns)
     assert len(table.value) == 50 and set(table.value["country"]) == {"איטליה (Italy)"}
-    assert app.number_input(key="value_price_max").value == 3300.0      # max price in the file
+    assert app.number_input(key="value_price_max").value is None        # empty: no maximum price
+    assert app.number_input(key="value_price_max").placeholder == "ללא הגבלה"
     assert app.multiselect(key="value_varieties").placeholder.startswith("כל הזנים")
 
 
-def test_missing_vintage_shown_empty(app):
-    app.number_input(key="value_top").set_value(200).run()   # a number field since the filter bar round
+def test_missing_vintage_is_shown_as_unknown(app):
+    """The vintage moved from the table to the wine's details."""
+    app.number_input(key="value_top").set_value(200).run()
     app.multiselect(key="value_countries").select("France").run()
-    table = next(d for d in app.dataframe if "value_score" in d.value.columns)
-    vintages = table.value["vintage"]
-    assert "None" not in set(vintages) and "nan" not in set(vintages)
-    assert all(v == "" or v.isdigit() for v in vintages)
+    result = ad.filter_ranking(ad.load_ranking(CONFIG), ["France"], top=200).reset_index(drop=True)
+    missing = int(result.index[result["vintage"].isna()][0])
+    app.session_state["value_table"] = {"selection": {"rows": [missing], "columns": [], "cells": []}}
+    app.run()
+    header = next(b for b in _html_in(_tab(app, "מצא יין שווה")) if "wine-card-title" in b)
+    assert f"<dt>בציר</dt><dd>{ad.UNKNOWN}</dd>" in header and "nan" not in header
 
 
 def test_every_table_is_right_to_left(app):
@@ -106,14 +110,16 @@ def test_every_table_is_right_to_left(app):
     ranking = next(t for t in tables if "value_score" in t)
     assert checks == ("פרטים", "עבר", "בדיקה")
     assert models == ("R² (test)", "RMSE (test)", "MAE (test)", "CV MAE", "מודל")
-    assert ranking[-1] == "rank" and ranking[-2] == "title" and ranking[0] == "value_score"
-    assert ranking[:3] == ("value_score", "predicted", "label")
+    assert ranking == ("value_score", "score", "price", "variety", "country", "title")   # six, reversed
 
 
 def test_ranking_sort_survives_rtl(app):
     table = next(d for d in app.dataframe if "value_score" in d.value.columns).value
     assert table["value_score"].is_monotonic_decreasing
-    assert table["rank"].is_monotonic_increasing
+    expected = ad.filter_ranking(ad.load_ranking(CONFIG), top=50)
+    widths = ad.text_width(expected["country"].map(ad.country_label)), ad.text_width(expected["variety"])
+    _, chars = ad.title_layout(*widths)
+    assert list(table["title"]) == [ad.short_title(t, chars) for t in expected["title"]]
 
 
 def test_text_columns_are_right_aligned(app):
@@ -149,8 +155,7 @@ def test_model_table_shows_zero_not_negative_zero(app):
 
 
 def test_title_is_hebrew_and_page_title_stays(app):
-    assert app.title[0].value == "ניקוד יינות ויינות ששווים את מחירם"   # no emoji: the glass is CSS
-    assert app.caption[0].value.startswith("wine-crew · כל המספרים")
+    assert app.title[0].value == "יין מצוין, במחיר שלא מצפים לו"
     source = open(APP, encoding="utf-8").read()
     assert 'page_title="wine-crew"' in source
     css = (REPO_ROOT / "app" / "style.css").read_text(encoding="utf-8")       # RTL rules live in style.css
@@ -222,10 +227,10 @@ def test_every_former_item_is_still_shown(app):
     assert any(summary["raw_sha256"] in c.value for c in how.caption)
     # was "מודל"
     assert any("מודל" in d.value.columns and "CV MAE" in d.value.columns for d in how.dataframe)
-    assert any(m.value.strip() == data["model_card"].strip() for m in how.markdown)
+    assert any(m.value.strip() == ad.display_terms(data["model_card"]).strip() for m in how.markdown)
     assert any(e.label.startswith("דוח ההערכה המלא") for e in how.expander)
     # was "ניתוח"
-    assert any("ניקוד חציוני" in m.value for m in learned.markdown)
+    assert any("ציון מבקרים חציוני" in m.value for m in learned.markdown)
     # The 7 EDA charts: each has an interactive version (by_country feeds two: the value scatter and
     # the share bars), except missing_values, which has no data in the artifacts and stays a PNG.
     assert len(ad.chart_paths(CONFIG)) == 7
@@ -247,9 +252,13 @@ def test_every_former_item_is_still_shown(app):
 
 
 def test_intro_above_tabs_and_one_line_per_tab(app):
-    hero = list(app.main.children.values())[0]                   # the hero band comes first
-    intro = list(hero.children.values())[2]                       # title, caption, then the intro line
-    assert all(f"**{label}**" in intro.value for label in TABS)
+    children = list(app.main.children.values())                  # an emptied loading slot, then the hero
+    hero = next(c for c in children if getattr(c, "children", None))
+    assert hero.title[0].value == app.title[0].value               # texts: tests/test_landing.py
+    assert len(hero.markdown) == 1 and not hero.caption           # one sentence under the title
+    source = "כל המספרים מגיעים מתוצרי הריצה האחרונה של ה-Flow"
+    assert any(source in c.value for c in _tab(app, "איך זה עובד").caption)
+    assert sum(source in c.value for c in app.caption) == 1
     for tab in app.tabs:
         assert tab.markdown[0].value.strip()                                     # first thing in each tab
 
@@ -264,12 +273,12 @@ def test_value_table_has_label_signed_score_and_help(app):
     import json
 
     table = next(d for d in app.dataframe if "value_score" in d.value.columns)
-    assert list(table.value["label"]) == [ad.score_label(p) for p in table.value["points"]]
+    expected = ad.filter_ranking(ad.load_ranking(CONFIG), top=50)
+    assert list(table.value["score"]) == [ad.table_score(p) for p in expected["points"]]
     assert "מה זה אומר" not in table.value.columns
     config = json.loads(table.proto.columns)
     assert config["value_score"]["type_config"]["format"] == "%+.1f"
     assert config["value_score"]["help"] == ad.GLOSSARY["ציון שווי"]
-    assert config["predicted"]["help"] == ad.GLOSSARY["ניקוד צפוי"]
     first = table.value["value_score"].iloc[0]
     assert any(ad.value_sentence(first) in c.value for c in _tab(app, "מצא יין שווה").caption)
 
@@ -309,7 +318,7 @@ def _predict(app, country="US", province="California", variety="Pinot Noir", pri
 def test_price_chart_and_sentence_after_prediction(app):
     tab = _predict(app)
     assert len(tab.get("vega_lite_chart")) == 1
-    assert any(m.value == "**הניקוד הצפוי ליין כזה לפי מחיר**" for m in tab.markdown)
+    assert any(m.value == "**הציון הצפוי ליין כזה לפי מחיר**" for m in tab.markdown)
     ranking, data = ad.load_ranking(CONFIG), ad.load_all(CONFIG)
     low, high, _ = ad.price_band(ranking, "US", "Pinot Noir")
     row = {"vintage": 2014, "country": "US", "province": "California", "variety": "Pinot Noir",
@@ -335,7 +344,7 @@ def test_similar_wines_after_prediction(app):
     for card, wine in zip(cards, expected.itertuples()):
         text = " ".join(m.value for m in card.markdown)
         assert html.escape(wine.title) in text and ad.money(wine.price) in text
-        assert ad.score_text(wine.points) in text and ad.signed(wine.value_score) in text
+        assert ad.critics_score(wine.points) in text and ad.signed(wine.value_score) in text
     assert not any("title" in d.value.columns for d in tab.dataframe)     # cards, not a table
 
 
@@ -354,8 +363,8 @@ def test_wine_card_after_selecting_a_row(app):
     for label, value in ad.wine_props(first):                      # every property, label and value
         assert f"<dt>{label}</dt><dd>{html.escape(value)}</dd>" in header
     assert 'class="wine-price">' + ad.money(first["price"]) in header
-    assert html.escape(ad.score_text(first["points"])) in header and ad.signed(first["value_score"]) in header
-    assert f"ניקוד צפוי: {first['predicted']:.1f}" in header
+    assert html.escape(ad.critics_score(first["points"])) in header and ad.signed(first["value_score"]) in header
+    assert f"ציון צפוי: {first['predicted']:.1f}" in header
     assert any(ad.value_sentence(first["value_score"]) in t for t in text)
     # The signed number next to the value sentence is isolated, in the card and in the example
     # caption under the table (otherwise the sign jumps to the wrong side in Hebrew text).
@@ -402,7 +411,7 @@ def test_top3_cards_match_the_first_table_rows(app):
         text = " ".join(m.value for m in card.markdown)
         assert html.escape(wine.title) in text
         assert ad.money(wine.price) in text and 'class="wine-price"' in text
-        assert ad.score_text(wine.points) in text and ad.signed(wine.value_score) in text
+        assert ad.critics_score(wine.points) in text and ad.signed(wine.value_score) in text
 
 
 def _pair_with_two_wines():
@@ -440,7 +449,7 @@ def test_css_is_injected_once_from_style_css(app):
     styles = [h for h in app.get("html") if "<style>" in h.proto.body]
     assert len(styles) == 1
     css = styles[0].proto.body
-    assert 'url("app/static/hero-cellar-barrels.webp")' in css and "data:image/svg+xml," in css
+    assert 'url("app/static/hero-cellar-wide.webp")' in css and "data:image/svg+xml," in css
     assert "{{" not in css and "base64" not in css
     # Streamlit sanitizes st.html with DOMPurify, which drops a whole <style> whose text has
     # anything tag-like ("<key>" in a comment did that), so the stylesheet must have no "<".
@@ -460,7 +469,7 @@ def test_photo_strips_only_in_two_tabs(app):
         if band is None:
             assert bands == [], label
         else:
-            assert len(bands) == 1 and band in bands[0] and 'role="img"' in bands[0], label
+            assert len(bands) == 1 and band in bands[0] and 'loading="lazy"' in bands[0] and 'alt="' in bands[0], label
 
 
 def test_no_results_state(app):
@@ -550,7 +559,7 @@ def test_every_insight_is_still_shown(app):
         for line in section.splitlines():
             line = line.strip().lstrip("-# ").strip()
             if line:
-                assert ad.localize_countries(line) in text, line
+                assert ad.localize_countries(ad.display_terms(line)) in text, line
 
 
 def _artifacts_copy(tmp_path, monkeypatch, drop=()):
@@ -637,13 +646,14 @@ def test_status_tile_has_its_icon_container(app):
 
 
 def test_filters_sit_in_one_bar(app):
-    """Budget, country, variety and the "סינון נוסף" popover share one row inside one card."""
+    """Budget, country, color, variety and the "סינון נוסף" popover share one row inside one card."""
     bar = _keyed(app, "מצא יין שווה", "card_filters")
     assert bar is not None
     row = next(c for c in bar.children.values() if getattr(c, "type", None) == "flex_container")
     columns = list(row.children.values())
-    assert len(columns) == 4
+    assert len(columns) == 5
     assert [w.key for w in columns[0].get("number_input")] == ["value_price_max"]
     assert [w.key for w in columns[1].get("multiselect")] == ["value_countries"]
-    assert [w.key for w in columns[2].get("multiselect")] == ["value_varieties"]
+    assert [w.key for w in columns[2].get("selectbox")] == ["value_color"]
+    assert [w.key for w in columns[3].get("multiselect")] == ["value_varieties"]
     assert _keyed(app, "מצא יין שווה", "value_more") is not None

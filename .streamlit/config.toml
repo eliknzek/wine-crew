@@ -6,6 +6,10 @@
 # for the hero image. A file URL instead of base64 keeps the CSS small on every rerun.
 enableStaticServing = true
 
+[client]
+# Only the items Streamlit Cloud adds (Share, GitHub...): no Deploy, Rerun or Clear cache.
+toolbarMode = "minimal"
+
 [theme]
 # Wine cellar palette. Gold (#C9A227) is decoration only (dividers, card borders), never text:
 # on the cream background its contrast is about 2.2:1. Contrast checks: tests/test_app_text.py.
@@ -20,6 +24,6 @@ chartCategoricalColors = ["#7B2D43", "#C9A227", "#5E6B4E", "#8C6A4F", "#3E4A61"]
 # Body text in Heebo, headings in Frank Ruhl Libre (both from Google Fonts, both with Hebrew);
 # code (and the run id, shown as code) keeps Streamlit's default monospace codeFont.
 font = "Heebo:https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap"
-headingFont = "Frank Ruhl Libre:https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&display=swap"
+headingFont = "Frank Ruhl Libre:https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&display=swap"
 baseFontWeight = 400
-headingFontWeights = [700, 700, 700, 500, 500, 500]   # only the loaded weights (500/700)
+headingFontWeights = [700, 700, 700, 700, 700, 700]   # the only weight loaded (a static file, a third of the size)

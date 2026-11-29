@@ -43,7 +43,7 @@ at = AppTest.from_file(sys.argv[1], default_timeout=60)
 at.run()
 at.button(key="predict").click().run()
 assert not at.exception, at.exception
-assert any(m.label == "ניקוד צפוי" for m in at.metric)
+assert any(m.label == "ציון צפוי" for m in at.metric)
 bad = [m for m in sys.modules if m.split(".")[0] in ("crewai", "dotenv", "matplotlib", "openai")]
 assert not bad, bad
 assert not any(p.endswith("clean_data.csv") for p in opened)
@@ -71,21 +71,23 @@ def test_static_images_are_small_webp_files_all_used_by_the_css():
 
     static = REPO_ROOT / "app" / "static"
     files = {p.name: p for p in static.iterdir() if not p.name.startswith(".")}
-    assert "hero-cellar-barrels.webp" in files and "hero-vineyard.webp" not in files
+    assert {"hero-cellar-wide.webp", "hero-cellar-tall.webp"} <= set(files)
+    assert "hero-cellar-barrels.webp" not in files
     for name, path in files.items():
         head = path.read_bytes()[:12]
-        if name.endswith(".webm"):              # Karmi's loop: checked in tests/test_sommelier.py
+        if name.endswith(".webm"):              # Karmi's videos: checked in tests/test_sommelier.py
             assert head[:4] == b"\x1a\x45\xdf\xa3", name
             continue
         assert head[:4] == b"RIFF" and head[8:12] == b"WEBP", name
-        assert path.stat().st_size <= (500_000 if name.startswith("hero-") else 300_000), name
+        assert path.stat().st_size <= (250 if name.startswith("hero-") else 150) * 1024, name
     config = tomllib.loads((REPO_ROOT / ".streamlit" / "config.toml").read_text())
     assert config["server"]["enableStaticServing"] is True
     css = (REPO_ROOT / "app" / "style.css").read_text()
     used = set(re.findall(r'url\("app/static/([^"]+)"\)', css))
-    # Karmi's video and its poster are named in app/karmi.py's <video> tag instead.
-    karmi = (REPO_ROOT / "app" / "karmi.py").read_text(encoding="utf-8")
-    used |= set(re.findall(r'(?:src|poster)="app/static/([^"]+)"', karmi))
+    # Karmi's videos and their posters are named in the <video> tags, his picture in an <img>.
+    for module in ("karmi.py", "thinking.py", "landing.py", "streamlit_app.py"):
+        source = (REPO_ROOT / "app" / module).read_text(encoding="utf-8")
+        used |= set(re.findall(r'(?:src|srcset|poster)="app/static/([^"]+)"', source))
     assert used == set(files)                  # no orphan files, no broken links
     assert "base64" not in css
 
