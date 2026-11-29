@@ -76,7 +76,7 @@ def test_the_button_under_the_picks_leads_to_the_tools(app):
 def test_sections_are_in_order_and_the_anchor_is_right_above_the_tabs(app):
     ids = ["how", "picks", "numbers", "karmi", "tools"]
     bodies = _bodies(app)
-    positions = [next(i for i, b in enumerate(bodies) if m in b) for m in ["hero-label", *(f'id="{x}"' for x in ids)]]
+    positions = [next(i for i, b in enumerate(bodies) if m in b) for m in ["hero-karmi", "hero-label", "hero-cta", *(f'id="{x}"' for x in ids)]]
     assert positions == sorted(positions)
     heads = re.findall(r'<div class="section-head" id="(\w+)"><div class="section-label">([^<]+)</div>'
                        r'<h2 class="section-h">([^<]+)</h2>(?:<p class="section-sub">[^<]+</p>)?<div class="wine-divider"',
@@ -114,7 +114,95 @@ def test_hero_photos():
 
 def test_the_loading_screen_uses_the_same_photo():
     rule = re.search(r"\.karmi-think-load \{([^}]*)\}", CSS)[1]
-    assert "position: fixed; inset: 0" in rule and "var(--hero-photo)" in rule
+    assert "position: fixed; inset: 0" in rule and "var(--hero-photo)" in rule and "var(--hero-shade)" in rule
+    assert "background: var(--hero-shade), var(--hero-photo)" in re.search(r"\.st-key-hero \{([^}]*)\}", CSS)[1]
+
+
+# --------------------------------------------------------------------------- Karmi in the opening
+
+STATIC = REPO_ROOT / "app" / "static"
+
+
+def test_intro_files_are_small_silent_and_transparent():
+    from PIL import Image
+
+    webm, mov = (STATIC / "karmi-intro.webm").read_bytes(), (STATIC / "karmi-intro.mov").read_bytes()
+    # The HEVC file is heavier on purpose: at a lower alpha quality Safari shows flickering blocks
+    # around the figure (the alpha layer alone is over 1 MB at this quality).
+    assert len(webm) <= 400_000 and len(mov) <= 1_700_000
+    assert b"V_VP9" in webm and b"A_OPUS" not in webm and b"A_VORBIS" not in webm
+    assert b"\x53\xc0\x81\x01" in webm                                 # Matroska AlphaMode = 1
+    assert mov[4:8] == b"ftyp" and b"hvc1" in mov and b"soun" not in mov and b"mp4a" not in mov
+    assert b"\x4e\x01\xa5" in mov[mov.index(b"hvcC"):][:400]           # HEVC alpha channel info (SEI 165)
+    sizes = set()
+    for name in ("first", "last"):
+        path = STATIC / f"karmi-intro-{name}.webp"
+        with Image.open(path) as image:
+            sizes.add(image.size)
+            assert image.format == "WEBP" and image.mode == "RGBA"
+            a = image.getchannel("A")
+            assert a.getextrema() == (0, 255)
+            assert all(a.getpixel(xy) == 0 for xy in ((0, 0), (355, 0), (0, 759), (355, 759)))
+            assert a.getpixel((178, 400)) == 255
+        assert path.stat().st_size <= 150 * 1024
+    assert sizes == {(356, 760)}
+
+
+def test_intro_plays_once_and_only_on_the_first_run_of_a_session(app):
+    first = _body(app, "hero-karmi")
+    assert first.count("<video") == 1 and " loop" not in first
+    for attribute in ("autoplay", "muted", "playsinline", 'aria-hidden="true"'):
+        assert attribute in first
+    assert 'poster="app/static/karmi-intro-first.webp"' in first
+    count = len(_bodies(app))
+    app.multiselect(key="value_countries").select("Italy").run()
+    assert not app.exception, app.exception
+    again = _body(app, "hero-karmi")
+    assert "<video" not in again and '<img src="app/static/karmi-intro-last.webp"' in again
+    assert len(_bodies(app)) == count                                   # the same elements, nothing moves
+    fresh = AppTest.from_file(APP, default_timeout=60).run()            # a new session: the film again
+    assert "<video" in _body(fresh, "hero-karmi")
+    for body in (first, again):
+        assert 'role="img" aria-label="כרמי מרים כוס יין וקורץ"' in body
+
+
+def test_intro_sources_safari_first_and_none_under_reduced_motion(app):
+    body = _body(app, "hero-karmi")
+    video = body[body.index("<video"):body.index("</video>")]
+    sources = re.findall(r"<source ([^>]*)>", video)
+    assert len(sources) == 2 and " src=" not in re.search(r"<video([^>]*)>", video)[1]
+    assert "karmi-intro.mov" in sources[0] and "type='video/quicktime; codecs=\"hvc1\"'" in sources[0]
+    assert "karmi-intro.webm" in sources[1] and 'type="video/webm"' in sources[1]
+    assert all('media="(prefers-reduced-motion: no-preference)"' in s for s in sources)
+    still = body[body.index("<picture"):]
+    assert '<source media="(prefers-reduced-motion: reduce)" srcset="app/static/karmi-intro-last.webp">' in still
+    assert " src=" not in re.search(r"<img([^>]*)>", still)[1]          # fetches nothing otherwise
+    reduce = CSS[CSS.index("@media (prefers-reduced-motion: reduce)"):]
+    assert ".hero-karmi-video { display: none !important; }" in reduce
+    assert ".hero-karmi-still { display: block;" in reduce and ".hero-karmi-still { display: none; }" in CSS
+
+
+def test_opening_order_karmi_title_sentence_label_button_arrow(app):
+    order = []
+    hero = next(c for c in app.main.children.values()
+                if getattr(c, "children", None) and any("hero-karmi" in h.proto.body for h in c.get("html")))
+    for child in hero.children.values():
+        text = getattr(child.proto, "body", "") or ""
+        order.append(next((m for m in ("hero-karmi", "hero-label", "hero-cta", "hero-arrow") if m in text), child.type))
+    assert order == ["hero-karmi", "title", "markdown", "hero-label", "hero-cta", "hero-arrow"]
+    assert re.search(r"\.hero-label \{[^}]*font-size: 0\.85rem", CSS)
+
+
+def test_intro_place_is_fixed_before_anything_loads():
+    rule = re.search(r"\.hero-karmi \{([^}]*)\}", CSS)[1]
+    assert "height: min(380px, 44svh)" in rule and "aspect-ratio: 356 / 760" in rule
+    assert ".hero-karmi { height: min(230px, 34vh); height: min(230px, 34svh); }" in CSS
+
+
+def test_the_film_is_started_if_autoplay_did_not(app):
+    script = next(b for b in _bodies(app) if "<script" in b)
+    assert "addEventListener('canplay'" in script and "film.play().catch" in script
+    assert "prefers-reduced-motion: reduce" in script and "!film.currentTime" in script    # never replays it
 
 
 def test_arrow_and_smooth_scrolling_only_without_reduced_motion():
@@ -182,14 +270,36 @@ def test_headings_share_one_look(app):
 def test_changing_tabs_does_not_shorten_the_page():
     assert re.search(r'\[data-testid="stTabs"\] \[role="tabpanel"\] \{ min-height: calc\(100vh - 60px\); '
                      r"min-height: calc\(100svh - 60px\); \}", CSS)
-    band = re.search(r"\.tab-band \{([^}]*)\}", CSS)[1]
-    assert "aspect-ratio: var(--ratio)" in band and "width: min(100%, calc(320px * var(--ratio)))" in band
+    # The photos never change a height when they arrive: one is out of the flow (it takes the
+    # form's height), the other has a fixed height and its file's own ratio.
+    check = re.search(r"\.band-check \{([^}]*)\}", CSS)[1]
+    assert "position: absolute" in check and "inset: 0" in check and "height: 100%" in check
+    learned = re.search(r"\.band-learned \{([^}]*)\}", CSS)[1]
+    w, h = re.search(r"aspect-ratio: (\d+) / (\d+)", learned).groups()
+    assert "height: 180px" in learned
     from PIL import Image
 
-    for band, name in (("check", "pour-glass-whole"), ("learned", "grape-cluster-whole")):
-        w, h = re.search(rf"\.band-{band} \{{ --ratio: (\d+) / (\d+); \}}", CSS).groups()
-        with Image.open(REPO_ROOT / "app" / "static" / f"{name}.webp") as image:
-            assert image.size == (int(w), int(h))
+    with Image.open(REPO_ROOT / "app" / "static" / "grape-cluster-whole.webp") as image:
+        assert image.size == (int(w), int(h))
+
+
+def test_tab_photos_stand_beside_the_content_and_not_on_a_phone(app):
+    page = " ".join(_bodies(app))
+    for name, width, row, band in (("pour-glass-whole", 901, "check_row", "check"),
+                                   ("grape-cluster-whole", 641, "learned_intro", "learned")):
+        # No matching <source> and no src: below this width nothing is fetched...
+        assert re.search(rf'<picture><source media="\(min-width: {width}px\)" srcset="app/static/{name}\.webp">'
+                         rf'<img class="tab-band band-{band}"(?![^>]*\ssrc=)[^>]*></picture>', page), name
+        # ...and the place is hidden too.
+        assert f"@media (max-width: {width - 1}px) {{ .st-key-{row} > :has(.band-{band}) {{ display: none; }} }}" in CSS
+    assert re.search(r"\.st-key-check_row \{ display: grid; grid-template-columns: minmax\(0, 2fr\) minmax\(0, 1fr\)", CSS)
+    assert "object-fit: cover" in re.search(r"\.tab-band \{([^}]*)\}", CSS)[1]
+
+
+def test_the_content_of_a_tab_comes_before_its_photo():
+    source = (REPO_ROOT / "app" / "streamlit_app.py").read_text(encoding="utf-8")
+    assert source.index('key="predict")') < source.index('st.html(BANDS["predict"])')
+    assert source.index('st.markdown(TAB_INTRO["learned"])') < source.index('st.html(BANDS["learned"])')
 
 
 def test_karmi_button_looks_like_the_opening_button():
@@ -214,7 +324,8 @@ def test_photos_are_lazy_described_and_used_once(app):
               "numbers-wide.webp": ""}
     page = " ".join(_bodies(app))
     for name, alt in photos.items():
-        tags = [t for t in re.findall(r"<img[^>]*>", page) if name in t]
+        # The tab photos are in a <picture>: the name is in its <source>, the rest in its <img>.
+        tags = [t for t in re.findall(r"<picture>.*?</picture>|<img[^>]*>", page) if name in t]
         assert len(tags) == 1 and 'loading="lazy"' in tags[0] and f'alt="{alt}"' in tags[0], name
     assert page.count('srcset="app/static/numbers-tall.webp"') == 1
     names = [*photos, "numbers-tall.webp"]
@@ -238,13 +349,14 @@ def test_numbers_strip_contrast_on_both_photos():
     from PIL import Image
 
     from tests.test_app_text import _css_value, _luminance, _overlay_on, contrast_ratio
-    rgb = tuple(int(v) for v in _css_value("hero-overlay-rgb").split(","))
-    alpha = float(_css_value("hero-overlay-min"))
+    rgb = tuple(int(v) for v in _css_value("numbers-overlay-rgb").split(","))
+    alpha = float(_css_value("numbers-overlay-min"))
+    assert rgb == (74, 8, 16) and _css_value("hero-overlay-rgb") == "0, 0, 0"      # only the opening is black
     for name in ("numbers-wide", "numbers-tall"):
         image = Image.open(REPO_ROOT / "app" / "static" / f"{name}.webp").convert("RGB")
         brightest = max((c for _, c in image.getcolors(image.width * image.height)), key=_luminance)
         assert contrast_ratio("#FFFFFF", _overlay_on(brightest, rgb, alpha)) >= 4.5, name
-    assert re.search(r"\.numbers-items \{[^}]*background: var\(--hero-shade\)", CSS)
+    assert re.search(r"\.numbers-items \{[^}]*background: var\(--numbers-shade\)", CSS)
     assert re.search(r"\.numbers \{[^}]*background: var\(--wine-red\)", CSS)       # until the photo loads
 
 

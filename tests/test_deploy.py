@@ -63,7 +63,7 @@ def test_app_runs_without_crewai_env_or_clean_data():
 
 
 def test_static_images_are_small_webp_files_all_used_by_the_css():
-    """Every file in app/static/ is a real WebP (or Karmi's WebM), small for its place, and
+    """Every file in app/static/ is a real WebP (or one of Karmi's videos), small for its place, and
     referenced by a relative url (works under Cloud's path prefix) in style.css or Karmi's <video>;
     every such url points at a file."""
     import re
@@ -77,6 +77,9 @@ def test_static_images_are_small_webp_files_all_used_by_the_css():
         head = path.read_bytes()[:12]
         if name.endswith(".webm"):              # Karmi's videos: checked in tests/test_sommelier.py
             assert head[:4] == b"\x1a\x45\xdf\xa3", name
+            continue
+        if name == "karmi-intro.mov":           # the opening's film for Safari: tests/test_landing.py
+            assert head[4:8] == b"ftyp", name
             continue
         assert head[:4] == b"RIFF" and head[8:12] == b"WEBP", name
         assert path.stat().st_size <= (250 if name.startswith("hero-") else 150) * 1024, name

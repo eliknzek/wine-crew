@@ -20,15 +20,20 @@
   --wine-divider: url("{{SVG:divider}}");
   --wine-grapes: url("{{SVG:grapes-line}}");
   /* Dark overlay on the hero photo. The minimum alpha keeps white text at >= 4.5:1 even over a
-     white pixel (tests/test_app_text.py computes the lowest passing value, 0.60, and checks this
-     one is just above it), so the photo still shows through. Deep wine red, like the headings. */
-  --hero-overlay-rgb: 74, 8, 16;
-  --hero-overlay-min: 0.61;
+     white pixel (tests/test_app_text.py computes the lowest passing value, 0.54, and checks this
+     one is just above it), so the photo still shows through. Black: the photo keeps its own colors. */
+  --hero-overlay-rgb: 0, 0, 0;
+  --hero-overlay-min: 0.55;
+  /* The numbers strip keeps the deep wine red shade (lowest passing value 0.60). */
+  --numbers-overlay-rgb: 74, 8, 16;
+  --numbers-overlay-min: 0.61;
   /* The cellar photo: landscape here, portrait (below) on phones and upright screens. Only the one
      in use is fetched. The loading screen uses the same photo, so it is the first to load. */
   --hero-photo: url("app/static/hero-cellar-wide.webp");
   --hero-shade: linear-gradient(rgba(var(--hero-overlay-rgb), var(--hero-overlay-min)),
                                 rgba(var(--hero-overlay-rgb), var(--hero-overlay-min)));
+  --numbers-shade: linear-gradient(rgba(var(--numbers-overlay-rgb), var(--numbers-overlay-min)),
+                                   rgba(var(--numbers-overlay-rgb), var(--numbers-overlay-min)));
 }
 @media (max-width: 640px), (max-aspect-ratio: 3/4) {
   :root { --hero-photo: url("app/static/hero-cellar-tall.webp"); }
@@ -70,7 +75,7 @@
   background: rgba(247, 244, 239, 0.9); border-radius: 8px;
 }
 
-/* ---- Hero: full-screen photo with a dark wine-red overlay -------------------------------- */
+/* ---- Hero: full-screen photo with a black overlay ------------------------------------------ */
 .st-key-hero {
   /* Full bleed, independent of text direction: the box starts at the column's right edge
      (RTL), moves left by half the column, then right by half its own (window) width. */
@@ -86,7 +91,19 @@
   background: var(--hero-shade), var(--hero-photo) center / cover no-repeat;
   text-align: center;
 }
-.hero-label { color: #FFFFFF; font-size: 0.95rem; letter-spacing: 0.04em; text-align: center; direction: rtl; }
+/* Karmi: fixed height and ratio, so nothing moves when the film or the picture arrives. The soft
+   shadow under his shoes keeps him from floating. */
+.hero-karmi {
+  position: relative; display: block; margin: 0 auto; isolation: isolate;
+  height: min(380px, 44vh); height: min(380px, 44svh); aspect-ratio: 356 / 760;
+}
+.hero-karmi::before {
+  content: ""; position: absolute; z-index: -1; left: 12.3%; width: 80%; top: 96.4%; height: 4.2%;
+  border-radius: 50%; background: rgba(0, 0, 0, 0.55); filter: blur(4px);
+}
+.hero-karmi video, .hero-karmi img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.hero-karmi-still { display: none; }
+.hero-label { color: #FFFFFF; font-size: 0.85rem; letter-spacing: 0.04em; text-align: center; direction: rtl; }
 .cta, .st-key-open_karmi button {
   padding: 0.8rem 2.2rem; border-radius: 2px;
   background: var(--wine-red) !important; border: 1px solid var(--wine-gold) !important;
@@ -172,12 +189,12 @@
 .st-key-sec_karmi { align-items: center; gap: 0.5rem; }
 .invite { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
 .invite-img { border-radius: 50%; border: 2px solid var(--wine-gold); background: var(--wine-cream); }
-/* Numbers strip: white over a photo with the opening's shade (wine red until it loads: 11:1) */
+/* Numbers strip: white over a photo with a wine-red shade (wine red until it loads: 11:1) */
 .numbers { position: relative; overflow: hidden; border-radius: 4px; background: var(--wine-red); color: #FFFFFF; direction: rtl; }
 .numbers-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .numbers-items {
   position: relative; display: flex; flex-wrap: wrap; justify-content: space-around; align-items: center;
-  gap: 0.75rem 2rem; min-height: 240px; padding: 1.5rem; text-align: center; background: var(--hero-shade);
+  gap: 0.75rem 2rem; min-height: 240px; padding: 1.5rem; text-align: center; background: var(--numbers-shade);
 }
 .number { font-size: 1.1rem; }
 .number strong { font-family: var(--heading-font); font-size: 1.7rem; font-weight: 700; }
@@ -304,16 +321,26 @@
 .wine-highlight .wine-price { font-size: 1.7rem; }
 .wine-highlight span { font-size: 1.05rem; }
 
-/* ---- Photo strips at the top of a tab (decorative, no text on them) --------------------- */
-/* The whole glass (21:9) and the whole cluster (about 16:9.4), up to 320px high and centered. */
-.tab-band {
-  /* An explicit width and ratio keep the place before the (lazy) photo arrives. */
-  display: block; width: min(100%, calc(320px * var(--ratio))); height: auto; aspect-ratio: var(--ratio);
-  margin: 0.25rem auto 1rem; border-radius: 4px; border-bottom: 2px solid var(--wine-gold);
+/* ---- Photos beside the content of a tab (decorative, no text on them) ------------------- */
+/* Hidden with their whole element, so no gap is left (the widths match the picture sources). */
+.tab-band { display: block; border-radius: 4px; border-bottom: 2px solid var(--wine-gold); object-fit: cover; }
+/* "בדוק יין": the form two thirds, the photo one third and as high as the form. It is out of the
+   flow, so it never changes the height of the row. */
+.band-check { position: absolute; inset: 0; width: 100%; height: 100%; object-position: 66% center; }
+/* "מה למדנו": beside the intro; a fixed height and ratio keep its place before it arrives. */
+.band-learned { height: 180px; width: auto; aspect-ratio: 1600 / 938; }
+@media (max-width: 900px) { .st-key-check_row > :has(.band-check) { display: none; } }
+@media (max-width: 640px) { .st-key-learned_intro > :has(.band-learned) { display: none; } }
+@media (min-width: 901px) {
+  .st-key-check_row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1.5rem; }
+  .st-key-check_row > :has(.band-check) { position: relative; align-self: stretch; height: auto; }
+}
+@media (min-width: 641px) {
+  .st-key-learned_intro { flex-direction: row; align-items: center; justify-content: space-between; gap: 2rem; }
+  .st-key-learned_intro > :has(.band-learned) { flex: 0 0 auto; width: auto; }
+  .st-key-learned_intro > :not(:has(.band-learned)) { flex: 1 1 auto; width: auto; }
 }
 
-.band-check { --ratio: 1600 / 686; }
-.band-learned { --ratio: 1600 / 938; }
 /* A short tab is at least as high as the screen below the tab bar (59px), so the page does not get
    shorter when tabs change and the bar does not move on the screen. */
 [data-testid="stTabs"] [role="tabpanel"] { min-height: calc(100vh - 60px); min-height: calc(100svh - 60px); }
@@ -636,6 +663,8 @@
   .st-key-karmi button:hover::before, .st-key-karmi button:focus-visible::before { transform: none !important; }
   .karmi-think-dots { display: none; }                      /* only the text, and only the first line */
   .karmi-think-rotate span:first-child { opacity: 1; }
+  .hero-karmi-video { display: none !important; }   /* no film: its last frame */
+  .hero-karmi-still { display: block; height: 100%; }
   .karmi-video { display: none; }   /* the still image (the circle's background) stays */
 }
 
@@ -680,7 +709,10 @@
   /* Narrow screens: the grape drawing goes small into the lower corner, away from the list. */
   .st-key-wine_card { background-size: auto 38%; background-position: left 0.5rem bottom 0.5rem; }
   :root { --page-pad: 1rem; }
-  .st-key-hero { padding: 3.5rem var(--page-pad) 5rem; }
+  /* Tight enough for Karmi, the title and the button on a 320x568 screen. */
+  .st-key-hero { padding: 1.25rem var(--page-pad) 3.75rem; gap: 0.6rem; }
+  .hero-karmi { height: min(230px, 34vh); height: min(230px, 34svh); }
+  .hero-cta { margin-top: 0.35rem; }
   .st-key-hero .stMarkdown p { font-size: 1.05rem; line-height: 1.5; }
   :root { --section-gap: 3rem; }
   [data-testid="stMetricValue"] { font-size: 1.4rem; }
@@ -694,8 +726,7 @@
   [class*="st-key-dash_row_"] [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { height: auto; }
   [class*="st-key-dash_row_"] [data-testid="stColumn"] [data-testid="stLayoutWrapper"] { flex: none; }
   [class*="st-key-dash_row_"] [class*="st-key-chart_"], [class*="st-key-dash_row_"] [class*="st-key-card_"] { height: auto; }
-  /* Decorative photos smaller on phones */
-  .tab-band { width: 100%; margin-bottom: 0.75rem; }
+  /* A smaller photo on phones */
   .no-results { flex-direction: column; align-items: stretch; text-align: right; gap: 0.75rem; }
   .no-results-img { flex: none; width: 96px; height: 128px; align-self: center; order: -1; }   /* above the text */
   /* Karmi: 56px in the corner; the panel almost the full width of the screen. */
