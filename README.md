@@ -40,11 +40,15 @@
 
 <!-- auto:metrics -->
 
+<div dir="rtl">
+
 | מודל | CV MAE | MAE (test) | RMSE (test) | R² (test) |
 | --- | --- | --- | --- | --- |
 | baseline | 2.54 | 2.54 | 3.10 | 0.00 |
 | v1 | 1.83 | 1.82 | 2.30 | 0.45 |
 | v2 | 1.70 | 1.69 | 2.15 | 0.52 |
+
+</div>
 
 המודל שנבחר הוא **v2**, לפי ה-MAE הממוצע ב-CV. ה-MAE שלו על קבוצת הבדיקה נמוך ב-33% מזה של ה-baseline.
 
@@ -93,6 +97,8 @@
 
 <!-- auto:ranking -->
 
+<div dir="rtl">
+
 | דירוג | יין | מדינה | מחיר | ניקוד | ניקוד צפוי | ציון שווי |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Donkey & Goat 2010 Fenaughty Vineyard Syrah (El Dorado) | US | $35 | 97 | 87.92 | 9.08 |
@@ -100,6 +106,8 @@
 | 3 | Mt. Brave 2008 Merlot (Mount Veeder) | US | $60 | 98 | 89.30 | 8.70 |
 | 4 | EOS 2006 Tears of Dew Late Harvest Moscato (Paso Robles) | US | $22 | 95 | 86.36 | 8.64 |
 | 5 | Au Bon Climat 2007 Los Alamos Vineyard Chardonnay (Santa Barbara County) | US | $25 | 95 | 86.67 | 8.33 |
+
+</div>
 
 <!-- /auto:ranking -->
 
@@ -109,20 +117,22 @@
 
 ```mermaid
 flowchart TD
-    raw[("קובץ גולמי")] --> pre{"בדיקה מקדימה"}
+    raw[("קובץ גולמי")] --> pre("בדיקה מקדימה")
     pre -->|עבר| c1["Crew 1: Data Analyst"]
-    c1 --> g1{"שער 1: חוזה"}
+    c1 --> g1("שער 1: חוזה")
     g1 -->|עבר| c2["Crew 2: Data Scientist"]
-    c2 --> g2{"שער 2: features"}
-    g2 -->|עבר| g3{"שער 3: מודל"}
-    g3 -->|עבר| out["קידום התוצרים ל-artifacts/"]
-    pre -.->|נכשל| stop["עצירה מבוקרת: exit 1"]
+    c2 --> g2("שער 2: עמודות המודל")
+    g2 -->|עבר| g3("שער 3: מודל")
+    g3 -->|עבר| out["קידום התוצרים"]
+    pre -.->|נכשל| stop["עצירה מבוקרת"]
     g1 -.->|נכשל| stop
     g2 -.->|נכשל| stop
     g3 -.->|נכשל| stop
 ```
 
 **הסוכנים ב-Crew 1, Data Analyst** ([קוד](src/wine_crew/crews/analyst/crew.py), [סוכנים](src/wine_crew/crews/analyst/agents.yaml), [משימות](src/wine_crew/crews/analyst/tasks.yaml)):
+
+<div dir="rtl">
 
 | סוכן | מה הוא עושה | כלים | תוצר |
 | --- | --- | --- | --- |
@@ -131,7 +141,11 @@ flowchart TD
 | Insights Writer | כותב תובנות עסקיות מהמספרים | `read_eda_summary` | `insights.md` |
 | Contract Author | בונה את חוזה הנתונים ובודק אותו | `build_contract`, `validate_contract` | `dataset_contract.json` |
 
+</div>
+
 **הסוכנים ב-Crew 2, Data Scientist** ([קוד](src/wine_crew/crews/scientist/crew.py), [סוכנים](src/wine_crew/crews/scientist/agents.yaml), [משימות](src/wine_crew/crews/scientist/tasks.yaml)):
+
+<div dir="rtl">
 
 | סוכן | מה הוא עושה | כלים | תוצר |
 | --- | --- | --- | --- |
@@ -140,7 +154,11 @@ flowchart TD
 | Model Trainer | מאמן, מעריך, בוחר מודל ומדרג יינות | `train_models` | `model.pkl`, `metrics.json`, `evaluation_report.md`, `value_ranking.csv` |
 | Model Card Writer | כותב את כרטיס המודל מהמדדים | `read_metrics` | `model_card.md` |
 
+</div>
+
 **השערים** ([`checks.py`](src/wine_crew/checks.py)):
+
+<div dir="rtl">
 
 | שער | מה נבדק |
 | --- | --- |
@@ -148,6 +166,10 @@ flowchart TD
 | שער 1: חוזה | עמודות, טיפוסים, טווחים, מספר שורות, כפילויות וערכים חסרים |
 | שער 2: features | כל ה-features קיימים, אין עמודת דליפה, אין ערכים חסרים מעבר למה שהחוזה מתיר, ומספר השורות תואם |
 | שער 3: מודל | ה-MAE נמוך מה-baseline, `model.pkl` נטען וחוזה, והדירוג כולל את כל היינות |
+
+</div>
+
+קידום התוצרים הוא העברה מהתיקייה הזמנית ל-`artifacts`. עצירה מבוקרת היא הודעת שגיאה ברורה ו-exit code 1, בלי שינוי ב-`artifacts`.
 
 האימון נעשה בתוך Crew 2, ושערים 2 ו-3 רצים אחריו. בדיקת ה-features רצה גם כ-guardrail בתוך Crew 2, כך ש-features פסולים נעצרים עוד לפני האימון.
 
@@ -169,12 +191,16 @@ flowchart TD
 
 האתר (Streamlit, בעברית) רק קורא את `artifacts` ואת `model.pkl`. הוא לא מריץ את ה-Flow.
 
+<div dir="rtl">
+
 | לשונית | מה יש בה |
 | --- | --- |
 | מצא יין שווה | חיפוש לפי תקציב, מדינה וזן, ודירוג לפי ציון שווי |
 | בדוק יין | ניקוד צפוי ליין לפי מקור, זן, מחיר ובציר, ויינות דומים |
 | מה למדנו | הממצאים והגרפים |
 | איך זה עובד | שלבי ה-Flow, תוצאות השערים ודיוק המודלים |
+
+</div>
 
 ### כרמי, עוזר השיחה
 
@@ -264,11 +290,15 @@ python scripts/update_readme.py --check   # README matches artifacts/
 
 בריצה האחרונה (`20261119-112625-1902bf`, 61 שניות), עם `gpt-4o-mini`:
 
+<div dir="rtl">
+
 | שלב | בקשות | טוקני קלט | מהם מהמטמון | טוקני פלט | עלות |
 | --- | --- | --- | --- | --- | --- |
 | Crew 1 | 6 | 10,413 | 1,408 | 1,175 | $0.0022 |
 | Crew 2 | 5 | 4,978 | 1,408 | 1,074 | $0.0013 |
 | **סה"כ** | 11 | 15,391 | 2,816 | 2,249 | $0.0034 |
+
+</div>
 
 <!-- /auto:cost -->
 
@@ -278,16 +308,22 @@ python scripts/update_readme.py --check   # README matches artifacts/
 
 <!-- auto:cost_bug -->
 
+<div dir="rtl">
+
 | לוג [`run_20261119-103451.log`](logs/run_20261119-103451.log) | טוקני קלט | מהם מהמטמון | טוקני פלט | עלות |
 | --- | --- | --- | --- | --- |
 | כפי שדווח בלוג | 77,884 | 17,408 | 10,344 | $0.0166 |
 | חלקי 4 | 19,471 | 4,352 | 2,586 | $0.0041 |
+
+</div>
 
 <!-- /auto:cost_bug -->
 
 **איך זה אומת:** ב-Usage של OpenAI נרשמו לאותה ריצה בדיוק המספרים שבשורה השנייה (מתועד ב-PR #12). עכשיו לכל סוכן יש אובייקט LLM משלו, וטסטים בודקים את הספירה ([`test_request_counting.py`](tests/test_request_counting.py)). הלוגים הישנים ותיאורי ה-PR שלפני התיקון עדיין מציגים את המספרים המנופחים.
 
 ## מבנה התיקיות
+
+<div dir="rtl">
 
 | נתיב | תוכן |
 | --- | --- |
@@ -301,6 +337,8 @@ python scripts/update_readme.py --check   # README matches artifacts/
 | [`scripts`](scripts) | הורדת הנתונים ועדכון ה-README |
 | [`docs`](docs) | האפיון, תבנית החוזה והצילום |
 | [`tests`](tests) | בדיקות pytest |
+
+</div>
 
 ## מגבלות
 

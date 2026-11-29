@@ -41,6 +41,11 @@ def _required(value: Any, what: str) -> Any:
     return value
 
 
+def _rtl(table: str) -> str:
+    """A right-to-left table: GitHub detects the direction of paragraphs and lists, but not of tables."""
+    return f'<div dir="rtl">\n\n{table}\n\n</div>'
+
+
 def data_block(a: dict[str, Any]) -> str:
     rows = a["summary"]["rows"]
     return (f"בקובץ הגולמי {rows['raw']:,} ביקורות. אחרי הניקוי נשארו {rows['clean']:,} יינות: "
@@ -49,7 +54,7 @@ def data_block(a: dict[str, Any]) -> str:
 
 def metrics_block(a: dict[str, Any]) -> str:
     m = a["metrics"]
-    return (f"{metrics_table_md(m)}\n\n"
+    return (f"{_rtl(metrics_table_md(m))}\n\n"
             f"המודל שנבחר הוא **{m['selected']}**, לפי ה-MAE הממוצע ב-CV. ה-MAE שלו על קבוצת הבדיקה נמוך "
             f"ב-{m['selected_test_mae_reduction_vs_baseline_pct']:.0f}% מזה של ה-baseline.")
 
@@ -71,19 +76,19 @@ def ranking_block(a: dict[str, Any]) -> str:
         title = str(r.title).replace("|", "\\|")
         lines.append(f"| {r.rank} | {title} | {r.country} | ${r.price:g} | {r.points} | "
                      f"{r.predicted:.2f} | {r.value_score:.2f} |")
-    return "\n".join(lines)
+    return _rtl("\n".join(lines))
 
 
 def cost_block(a: dict[str, Any]) -> str:
     s = a["summary"]
-    lines = [f"בריצה האחרונה (`{s['run_id']}`, {s['seconds']:.0f} שניות), עם `{a['config']['llm']['model']}`:", "",
-             "| שלב | בקשות | טוקני קלט | מהם מהמטמון | טוקני פלט | עלות |", "| --- | --- | --- | --- | --- | --- |"]
+    intro = f"בריצה האחרונה (`{s['run_id']}`, {s['seconds']:.0f} שניות), עם `{a['config']['llm']['model']}`:"
+    lines = ["| שלב | בקשות | טוקני קלט | מהם מהמטמון | טוקני פלט | עלות |", "| --- | --- | --- | --- | --- | --- |"]
     rows = [(name.replace("crew", "Crew "), c, c["cost_usd"]) for name, c in s["crews"].items()]
     rows.append(('**סה"כ**', s["tokens"], s["total_cost_usd"]))
     for name, c, cost in rows:
         lines.append(f"| {name} | {c['requests']} | {c['input_tokens']:,} | {c['cached_input_tokens']:,} | "
                      f"{c['output_tokens']:,} | ${cost:.4f} |")
-    return "\n".join(lines)
+    return intro + "\n\n" + _rtl("\n".join(lines))
 
 
 def cost_bug_block(a: dict[str, Any]) -> str:
@@ -99,11 +104,11 @@ def cost_bug_block(a: dict[str, Any]) -> str:
     cost = ((real[0] - real[1]) * price["input"] + real[1] * price["cached_input"]
             + real[2] * price["output"]) / 1e6
     rel = INFLATED_LOG.relative_to(REPO_ROOT)
-    return "\n".join([
+    return _rtl("\n".join([
         f"| לוג [`{INFLATED_LOG.name}`]({rel}) | טוקני קלט | מהם מהמטמון | טוקני פלט | עלות |",
         "| --- | --- | --- | --- | --- |",
         f"| כפי שדווח בלוג | {prompt:,} | {cached:,} | {completion:,} | ${reported[1]} |",
-        f"| חלקי {AGENTS_PER_CREW} | {real[0]:,} | {real[1]:,} | {real[2]:,} | ${cost:.4f} |"])
+        f"| חלקי {AGENTS_PER_CREW} | {real[0]:,} | {real[1]:,} | {real[2]:,} | ${cost:.4f} |"]))
 
 
 def limitations_block(a: dict[str, Any]) -> str:
