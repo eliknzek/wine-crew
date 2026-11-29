@@ -86,17 +86,21 @@ def test_value_filter(app):
     assert not app.exception
     table = next(d for d in app.dataframe if "value_score" in d.value.columns)
     assert len(table.value) == 50 and set(table.value["country"]) == {"איטליה (Italy)"}
-    assert app.number_input(key="value_price_max").value == 3300.0      # max price in the file
+    assert app.number_input(key="value_price_max").value is None        # empty: no maximum price
+    assert app.number_input(key="value_price_max").placeholder == "ללא הגבלה"
     assert app.multiselect(key="value_varieties").placeholder.startswith("כל הזנים")
 
 
-def test_missing_vintage_shown_empty(app):
-    app.number_input(key="value_top").set_value(200).run()   # a number field since the filter bar round
+def test_missing_vintage_is_shown_as_unknown(app):
+    """The vintage moved from the table to the wine's details."""
+    app.number_input(key="value_top").set_value(200).run()
     app.multiselect(key="value_countries").select("France").run()
-    table = next(d for d in app.dataframe if "value_score" in d.value.columns)
-    vintages = table.value["vintage"]
-    assert "None" not in set(vintages) and "nan" not in set(vintages)
-    assert all(v == "" or v.isdigit() for v in vintages)
+    result = ad.filter_ranking(ad.load_ranking(CONFIG), ["France"], top=200).reset_index(drop=True)
+    missing = int(result.index[result["vintage"].isna()][0])
+    app.session_state["value_table"] = {"selection": {"rows": [missing], "columns": [], "cells": []}}
+    app.run()
+    header = next(b for b in _html_in(_tab(app, "מצא יין שווה")) if "wine-card-title" in b)
+    assert f"<dt>בציר</dt><dd>{ad.UNKNOWN}</dd>" in header and "nan" not in header
 
 
 def test_every_table_is_right_to_left(app):
@@ -106,14 +110,14 @@ def test_every_table_is_right_to_left(app):
     ranking = next(t for t in tables if "value_score" in t)
     assert checks == ("פרטים", "עבר", "בדיקה")
     assert models == ("R² (test)", "RMSE (test)", "MAE (test)", "CV MAE", "מודל")
-    assert ranking[-1] == "rank" and ranking[-2] == "title" and ranking[0] == "value_score"
-    assert ranking[:3] == ("value_score", "predicted", "label")
+    assert ranking == ("value_score", "score", "price", "variety", "country", "title")   # six, reversed
 
 
 def test_ranking_sort_survives_rtl(app):
     table = next(d for d in app.dataframe if "value_score" in d.value.columns).value
     assert table["value_score"].is_monotonic_decreasing
-    assert table["rank"].is_monotonic_increasing
+    expected = ad.filter_ranking(ad.load_ranking(CONFIG), top=50)
+    assert list(table["title"]) == [ad.short_title(t, 60) for t in expected["title"]]
 
 
 def test_text_columns_are_right_aligned(app):
@@ -150,7 +154,6 @@ def test_model_table_shows_zero_not_negative_zero(app):
 
 def test_title_is_hebrew_and_page_title_stays(app):
     assert app.title[0].value == "ניקוד יינות ויינות ששווים את מחירם"   # no emoji: the glass is CSS
-    assert app.caption[0].value.startswith("wine-crew · כל המספרים")
     source = open(APP, encoding="utf-8").read()
     assert 'page_title="wine-crew"' in source
     css = (REPO_ROOT / "app" / "style.css").read_text(encoding="utf-8")       # RTL rules live in style.css
@@ -247,9 +250,14 @@ def test_every_former_item_is_still_shown(app):
 
 
 def test_intro_above_tabs_and_one_line_per_tab(app):
-    hero = list(app.main.children.values())[0]                   # the hero band comes first
-    intro = list(hero.children.values())[2]                       # title, caption, then the intro line
-    assert all(f"**{label}**" in intro.value for label in TABS)
+    children = list(app.main.children.values())                  # an emptied loading slot, then the hero
+    hero = next(c for c in children if getattr(c, "children", None))
+    title, intro = list(hero.children.values())[:2]
+    assert intro.value == "מוצאים יינות שקיבלו ניקוד גבוה ממה שהמחיר שלהם צפוי לתת"
+    assert len(hero.markdown) == 1 and not hero.caption           # one sentence under the title
+    source = "כל המספרים מגיעים מתוצרי הריצה האחרונה של ה-Flow"
+    assert any(source in c.value for c in _tab(app, "איך זה עובד").caption)
+    assert sum(source in c.value for c in app.caption) == 1
     for tab in app.tabs:
         assert tab.markdown[0].value.strip()                                     # first thing in each tab
 
@@ -264,12 +272,12 @@ def test_value_table_has_label_signed_score_and_help(app):
     import json
 
     table = next(d for d in app.dataframe if "value_score" in d.value.columns)
-    assert list(table.value["label"]) == [ad.score_label(p) for p in table.value["points"]]
+    expected = ad.filter_ranking(ad.load_ranking(CONFIG), top=50)
+    assert list(table.value["score"]) == [ad.table_score(p) for p in expected["points"]]
     assert "מה זה אומר" not in table.value.columns
     config = json.loads(table.proto.columns)
     assert config["value_score"]["type_config"]["format"] == "%+.1f"
     assert config["value_score"]["help"] == ad.GLOSSARY["ציון שווי"]
-    assert config["predicted"]["help"] == ad.GLOSSARY["ניקוד צפוי"]
     first = table.value["value_score"].iloc[0]
     assert any(ad.value_sentence(first) in c.value for c in _tab(app, "מצא יין שווה").caption)
 

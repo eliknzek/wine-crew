@@ -10,11 +10,14 @@ one shared thing is an in-memory cache of first-question answers (st.cache_data,
 from __future__ import annotations
 
 import html
+import os
+import time
 from pathlib import Path
 from typing import Callable
 
 import streamlit as st
 
+import thinking
 from wine_crew import app_data as ad
 from wine_crew import sommelier as som
 
@@ -23,8 +26,8 @@ FACE = STATIC / "karmi-face.webp"          # the button (via style.css) and Karm
 STATE = "karmi_state"
 OPENED = "karmi_opened"
 PENDING = "karmi_pending"
-TYPING = ('<div class="karmi-typing" role="status" aria-label="כרמי מקליד">'
-          '<span></span><span></span><span></span></div>')
+DEMO_DELAY_ENV = "WINE_CREW_SOMMELIER_DEMO_DELAY"   # seconds before a demo answer (screenshots)
+MAX_DEMO_DELAY = 10.0
 
 
 class _Uncached(Exception):
@@ -159,6 +162,18 @@ def _header(demo: bool) -> str:
             f'<div class="karmi-note">{html.escape(som.DISCLOSURE)}</div>{demo_tag}</div></div>')
 
 
+def demo_delay(demo: bool, environ=None) -> float:
+    """Seconds to wait before a demo answer, so the thinking indicator can be photographed.
+    Always 0 outside demo mode."""
+    if not demo:
+        return 0.0
+    try:
+        value = float((os.environ if environ is None else environ).get(DEMO_DELAY_ENV, "") or 0)
+    except ValueError:
+        return 0.0
+    return min(max(value, 0.0), MAX_DEMO_DELAY)
+
+
 def _secret_key():
     return st.secrets.get("OPENAI_API_KEY")
 
@@ -195,14 +210,16 @@ def _panel(load_data: Callable[[], som.Data], fingerprint: tuple, llm: dict, env
         return
     with history:
         _bubble("user", question)
-        with st.chat_message("assistant", avatar=str(FACE)):
-            st.html(TYPING)
+        st.html(thinking.chat_html())   # its own face, so not inside a chat_message
+    delay = demo_delay(demo)
+    if delay:
+        time.sleep(delay)
     model = "demo" if demo else llm["model"]
     som.handle_question(
         state, question, client_factory=lambda: som.make_client(key), tools=som.Tools(load_data()),
         model=model, temperature=float(llm.get("temperature", 0)),
         cache=first_answer_cache(fingerprint, model))
-    st.rerun()   # show the answer in place of the typing dots (the popover stays open)
+    st.rerun()   # show the answer in place of the indicator (the popover stays open)
 
 
 def render(load_data: Callable[[], som.Data], fingerprint: tuple, llm: dict, env_file: Path) -> None:

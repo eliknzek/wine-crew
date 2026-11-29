@@ -20,8 +20,6 @@ for folder in (SRC, APP_DIR):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 
-import altair as alt  # noqa: E402
-import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from code_reload import reload_if_changed  # noqa: E402
@@ -36,13 +34,13 @@ def _clear_caches() -> None:
 reload_if_changed(SRC / "wine_crew", clear_caches=_clear_caches)   # also app/charts.py
 
 from wine_crew import app_data as ad  # noqa: E402
-import charts  # noqa: E402  (app/charts.py: altair charts for the dashboard tabs)
-import karmi  # noqa: E402  (app/karmi.py: the floating chat assistant)
+import thinking  # noqa: E402  (app/thinking.py: the waiting indicator)
 from wine_crew.config import load_config, resolve_path  # noqa: E402
 
 # Favicon: a line wine glass drawn for the app (PNG: page_icon does not take SVG). No emoji.
 st.set_page_config(page_title="wine-crew", page_icon=str(APP_DIR / "assets" / "favicon.png"), layout="wide")
 
+config = load_config()
 STYLE_FILE = APP_DIR / "style.css"
 ASSETS = APP_DIR / "assets"
 
@@ -66,10 +64,31 @@ def load_style(css_fingerprint: tuple) -> str:  # noqa: ARG001 - cache key only
 # The only CSS injection in the app.
 st.html(load_style(ad.file_fingerprint([STYLE_FILE, *sorted(ASSETS.glob("*.svg"))])))
 
+# Until the data and the model are loaded (a cold cache: after a deploy or a sleep), Karmi waits in
+# the middle of the page. It is sent before the slow imports and loads, and removed below.
+DATA_FILES = [*ad.data_files(config).values(), ad.model_file(config), resolve_path(config, "value_ranking")]
+ALL_FP = ad.file_fingerprint(DATA_FILES)
+
+
+@st.cache_resource(show_spinner=False)
+def _loaded() -> set:
+    """Fingerprints already loaded by this server (cleared together with the caches)."""
+    return set()
+
+
+loading = st.empty()
+if ALL_FP not in _loaded():
+    loading.html(thinking.loading_html())
+
+import altair as alt  # noqa: E402
+import pandas as pd  # noqa: E402
+
+import charts  # noqa: E402  (app/charts.py: altair charts for the dashboard tabs)
+import karmi  # noqa: E402  (app/karmi.py: the floating chat assistant)
+
 TABS = ["מצא יין שווה", "בדוק יין", "מה למדנו", "איך זה עובד"]
-INTRO = ("האתר מנבא את הניקוד של יין לפי המחיר, המקור, הזן והבציר, ומוצא יינות שקיבלו ניקוד גבוה "
-         "ממה שצפוי ליין כזה במחיר שלו. ב**מצא יין שווה** מחפשים לפי תקציב, ב**בדוק יין** מקבלים "
-         "ניקוד צפוי ליין מסוים, ב**מה למדנו** מוצגים הממצאים מהנתונים, וב**איך זה עובד** כל הפרטים הטכניים.")
+INTRO = "מוצאים יינות שקיבלו ניקוד גבוה ממה שהמחיר שלהם צפוי לתת"
+SOURCE_NOTE = "wine-crew · כל המספרים מגיעים מתוצרי הריצה האחרונה של ה-Flow, ולא ממודל שפה."
 TAB_INTRO = {
     "value": "בחרו תקציב, ואם תרצו גם מדינה וזן, ותקבלו את היינות שקיבלו את הניקוד הגבוה ביותר "
              "ביחס למה שצפוי ליין כזה במחיר שלו.",
@@ -81,6 +100,7 @@ DIVIDER = '<div class="wine-divider" role="presentation"></div>'
 FOOTER = ('<footer class="wine-footer">אלי ומתנאל · פרויקט קורס · '
           '<a href="https://github.com/eliknzek/wine-crew" target="_blank" rel="noopener">'
           'github.com/eliknzek/wine-crew</a> · נבנה עם CrewAI ו-Streamlit</footer>')
+TITLE_CHARS = 60   # names longer than this are cut in the table
 TITLE_HELP = "שמות ארוכים מקוצרים בטבלה. השם המלא בכרטיס היין (בחרו שורה) ובקובץ ה-CSV."
 # Decorative photo strips at the top of two tabs (no text on them; images in app/static/, set in
 # style.css). Only "בדוק יין" and "מה למדנו": the first tab is right under the hero, and the
@@ -102,29 +122,29 @@ CHECK_NAMES = {"preflight": "בדיקה מקדימה (קובץ גולמי)", "co
 # Each loader takes the fingerprint (mtime, size) of the files it reads as its cache key,
 # so a new artifact (for example after a git pull) is loaded on the next rerun. The
 # argument must not start with "_": Streamlit leaves such arguments out of the key.
-@st.cache_data(max_entries=2)
+@st.cache_data(max_entries=2, show_spinner=False)
 def _data(fingerprint: tuple):  # noqa: ARG001 - cache key only
     return ad.load_all(load_config())
 
 
-@st.cache_resource(max_entries=2)
+@st.cache_resource(max_entries=2, show_spinner=False)
 def _model(fingerprint: tuple):  # noqa: ARG001 - cache key only
     return ad.load_model(load_config())
 
 
-@st.cache_data(max_entries=2)
+@st.cache_data(max_entries=2, show_spinner=False)
 def _ranking(fingerprint: tuple):  # noqa: ARG001 - cache key only
     return ad.load_ranking(load_config())
 
 
-@st.cache_data(max_entries=2)
+@st.cache_data(max_entries=2, show_spinner=False)
 def _band(fingerprint: tuple):  # noqa: ARG001 - cache key only
     """10th-90th percentile of out-of-fold gaps (points - predicted), computed once per file."""
     ranking = ad.load_ranking(load_config())
     return None if ranking is None else ad.residual_band(ranking)
 
 
-@st.cache_data(max_entries=64)
+@st.cache_data(max_entries=64, show_spinner=False)
 def _curve(model_fingerprint: tuple, row: tuple, prices: tuple, _model, _metrics):  # noqa: ARG001
     """Predicted points on the price grid, once per input (the key: model file + the form values)."""
     return ad.price_curve(_model, _metrics, dict(row), prices)
@@ -195,33 +215,89 @@ def wine_cards(wines: pd.DataFrame, key_prefix: str) -> None:
                         unsafe_allow_html=True)
 
 
-def wine_card_html(wine) -> str:
-    """The product-style header of the wine card: big name, two-column properties, highlight row."""
+@st.cache_data(max_entries=1024, show_spinner=False)
+def _percentile(fingerprint: tuple, variety: str, score: float, _ranking: pd.DataFrame):  # noqa: ARG001
+    return ad.variety_percentile(_ranking, variety, score)
+
+
+def wine_props_html(wine) -> str:
     props = "".join(f"<div><dt>{html.escape(label)}</dt><dd>{html.escape(value)}</dd></div>"
                     for label, value in ad.wine_props(wine))
-    return (f'<div class="wine-card-title">{html.escape(wine["title"])}</div>'
-            f'<dl class="wine-props">{props}</dl>'
+    return f'<dl class="wine-props">{props}</dl>'
+
+
+def wine_card_html(wine) -> str:
+    """The product-style header of the wine card: big name, two-column properties, highlight row."""
+    return (f'<div class="wine-card-title">{html.escape(wine["title"])}</div>{wine_props_html(wine)}'
             f'<div class="wine-highlight"><span class="wine-price">{ad.money(wine["price"])}</span>'
             f'<span>ניקוד בפועל: <strong>{html.escape(ad.score_text(wine["points"]))}</strong></span>'
             f'<span>ניקוד צפוי: {wine["predicted"]:.1f}</span>'
             f'<span>ציון שווי <strong>{ad.signed_html(wine["value_score"])}</strong></span></div>')
 
 
+def wine_sentences(wine) -> tuple[str, str]:
+    """The two sentences under a wine's properties: its value score, and its rank in its variety."""
+    pct, count = _percentile(ranking_fp, wine["variety"], float(wine["value_score"]), ranking)
+    return (f"ציון שווי {ad.signed_html(wine['value_score'])}, כלומר {ad.value_sentence(wine['value_score'])}.",
+            ad.variety_rank_sentence(pct, wine["variety"], count))
+
+
+def mobile_cards_html(wines: pd.DataFrame) -> str:
+    """The phone's list instead of the table: one card per wine (the look of the top-3 cards); a
+    tap opens the wine's details inside the card (<details>: no rerun, works from the keyboard)."""
+    cards = []
+    for _, wine in wines.iterrows():
+        value, rank = wine_sentences(wine)
+        cards.append(
+            '<details class="m-wine"><summary>'
+            f'<span class="wine-name">{html.escape(wine["title"])}</span>'
+            f'<span class="wine-price">{ad.money(wine["price"])}</span>'
+            f'<span class="m-wine-score">{html.escape(ad.score_text(wine["points"]))} · '
+            f'ציון שווי {ad.signed_html(wine["value_score"])}</span>'
+            '<span class="m-wine-hint">פרטי היין</span></summary>'
+            f'<div class="m-wine-body">{wine_props_html(wine)}<p>ניקוד צפוי: {wine["predicted"]:.1f}</p>'
+            f"<p>{value}</p><p>{html.escape(rank.replace('**', ''))}</p></div></details>")
+    return "".join(cards)
+
+
+MOBILE_STEP = 10
+
+
+def _show_more() -> None:
+    st.session_state["value_mobile_count"] = st.session_state.get("value_mobile_count", MOBILE_STEP) + MOBILE_STEP
+
+
+def mobile_list(result: pd.DataFrame) -> None:
+    """The first 10 cards and a "show more" button; back to 10 when the filters change. Each ten is
+    its own element, so cards that are open stay open when more are added."""
+    signature = tuple(result["rank"])
+    if st.session_state.get("value_mobile_for") != signature:
+        st.session_state["value_mobile_for"] = signature
+        st.session_state["value_mobile_count"] = MOBILE_STEP
+    count = st.session_state["value_mobile_count"]
+    st.subheader("היינות השווים ביותר")
+    for start in range(0, min(count, len(result)), MOBILE_STEP):
+        st.html(mobile_cards_html(result.iloc[start:min(start + MOBILE_STEP, count)]))
+    if count < len(result):
+        st.button("הצג עוד", key="value_mobile_more", width="stretch", on_click=_show_more)
+
+
 def _missing(name: str) -> None:
     st.warning(f"הקובץ {name} לא נמצא. הריצו `python -m wine_crew.main` כדי לייצר את התוצרים.")
 
 
-config = load_config()
 data = _data(ad.file_fingerprint(ad.data_files(config).values()))
 
 ranking_fp = ad.file_fingerprint([resolve_path(config, "value_ranking")])
 ranking = _ranking(ranking_fp)
 band = _band(ranking_fp)
 metrics = data["metrics"]
+_model(ad.file_fingerprint([ad.model_file(config)]))   # loaded here, under the loading indicator
+_loaded().add(ALL_FP)
+loading.empty()
 
 with st.container(key="hero"):
     st.title("ניקוד יינות ויינות ששווים את מחירם")   # the glass icon is added in style.css
-    st.caption("wine-crew · כל המספרים מגיעים מתוצרי הריצה האחרונה של ה-Flow, ולא ממודל שפה.")
     st.markdown(INTRO)
     st.html(DIVIDER)
 
@@ -234,15 +310,16 @@ with value_tab:
         _missing("artifacts/scientist/value_ranking.csv")
     else:
         lo, hi = ad.price_range(data["contract"])
-        file_max = min(hi, float(ranking["price"].max()))
         countries = ad.sort_countries(ranking["country"].dropna().unique().tolist())
         varieties = sorted(ranking["variety"].dropna().unique().tolist())
         # One filter bar in a card: budget (narrow), country, variety, and "סינון נוסף" as a popover
         # (it opens over the page instead of pushing it down). Same keys, defaults and filtering.
         with st.container(border=True, key="card_filters"):
             c_budget, c_country, c_variety, c_more = st.columns([1, 2, 2, 1], vertical_alignment="bottom")
-            price_max = c_budget.number_input("תקציב ($)", lo, hi, file_max, step=1.0, key="value_price_max",
-                                              help="המחיר המקסימלי לבקבוק.")
+            # Empty = no maximum price (the same wines as the former default, the highest price).
+            price_max = c_budget.number_input("תקציב ($)", lo, hi, None, step=1.0, key="value_price_max",
+                                              placeholder="ללא הגבלה",
+                                              help="המחיר המקסימלי לבקבוק. שדה ריק: בלי הגבלה.")
             chosen_countries = c_country.multiselect("מדינה", countries, key="value_countries",
                                                      format_func=ad.country_label, placeholder="כל המדינות",
                                                      help="אפשר לבחור כמה מדינות.")
@@ -254,8 +331,7 @@ with value_tab:
                 # without breaking dragging. Same key, range, default and step as before.
                 top = int(st.number_input("מספר יינות", 10, 200, 50, step=10, key="value_top"))
         result = ad.filter_ranking(ranking, chosen_countries, chosen_varieties, price_min, price_max, top)
-        st.markdown("ציון שווי = הניקוד בפועל פחות הניקוד שהמודל צפה ליין כזה (מחיר, מקור, זן ובציר). "
-                    "התחזית לכל יין מגיעה ממודל שלא ראה אותו באימון (out-of-fold).",
+        st.markdown("ציון שווי = הניקוד בפועל פחות הניקוד שהמודל צפה ליין כזה (מחיר, מקור, זן ובציר).",
                     help=ad.GLOSSARY["out-of-fold"])
         if metrics is not None:
             st.caption(f"{len(result)} יינות מוצגים · {ad.accuracy_sentence(metrics)}.")
@@ -270,43 +346,42 @@ with value_tab:
             # Display only: the filter and the result are unchanged; no empty table.
             st.html(NO_RESULTS)
         else:
-            shown = result.assign(vintage=result["vintage"].map(lambda v: "" if pd.isna(v) else str(int(v))),
-                                  country=result["country"].map(ad.country_label),
-                                  label=result["points"].map(ad.score_label),
-                                  title=result["title"].map(ad.short_title))
-            event = show_table_rtl(
-                shown[["rank", "title", "country", "province", "variety", "vintage", "price", "points",
-                       "label", "predicted", "value_score"]],
-                key="value_table", on_select="rerun", selection_mode="single-row",
-                column_config={
-                    "rank": "דירוג כללי", "title": st.column_config.TextColumn("יין", help=TITLE_HELP),
-                    "country": "מדינה", "province": "מחוז",
-                    # 150px: auto width cut long names such as "Cabernet Sauvignon" inside 1200px
-                    "variety": st.column_config.TextColumn("זן", width=150),
-                    "vintage": st.column_config.TextColumn("בציר"),
-                    "price": st.column_config.NumberColumn("מחיר", format="$%.0f"),
-                    "points": "ניקוד", "label": "דרגה",
-                    "predicted": st.column_config.NumberColumn("ניקוד צפוי", format="%.1f",
-                                                               help=ad.GLOSSARY["ניקוד צפוי"]),
-                    "value_score": st.column_config.NumberColumn("ציון שווי", format="%+.1f",
-                                                                 help=ad.GLOSSARY["ציון שווי"]),
-                })
+            shown = result.assign(country=result["country"].map(ad.country_label),
+                                  score=result["points"].map(ad.table_score),
+                                  title=result["title"].map(lambda t: ad.short_title(t, TITLE_CHARS)))
+            # Both views are built (the server does not know the screen width); style.css shows the
+            # table on wide screens and the cards at 640px and below.
+            with st.container(key="value_desktop"):
+                event = show_table_rtl(
+                    shown[["title", "country", "variety", "price", "score", "value_score"]],
+                    key="value_table", on_select="rerun", selection_mode="single-row",
+                    column_config={
+                        "title": st.column_config.TextColumn("יין", help=TITLE_HELP, width=370),
+                        "country": st.column_config.TextColumn("מדינה", width=ad.text_width(shown["country"])),
+                        "variety": st.column_config.TextColumn("זן", width=ad.text_width(shown["variety"])),
+                        "price": st.column_config.NumberColumn("מחיר", format="$%.0f", width=65),
+                        "score": st.column_config.TextColumn("ניקוד", width=115),
+                        "value_score": st.column_config.NumberColumn("ציון שווי", format="%+.1f", width=90,
+                                                                     help=ad.GLOSSARY["ציון שווי"]),
+                    })
+            with st.container(key="value_mobile"):
+                mobile_list(result)
             first = result.iloc[0]
             st.caption(f"לדוגמה, ליין הראשון ציון שווי {ad.signed_html(first['value_score'])}, כלומר "
                        f"{ad.value_sentence(first['value_score'])}.", unsafe_allow_html=True)
             st.download_button("הורדת הרשימה (CSV)", ad.ranking_csv(result), file_name="value_wines.csv",
                                mime="text/csv", key="value_csv")
             rows = event.selection.rows if event is not None else []
-            if not rows:
-                st.caption("בחרו שורה בטבלה כדי לראות את פרטי היין.")
-            else:
-                wine = result.iloc[rows[0]]
-                pct, count = ad.variety_percentile(ranking, wine["variety"], wine["value_score"])
-                with st.container(border=True, key="wine_card"):
-                    st.html(wine_card_html(wine))
-                    st.markdown(f"ציון שווי {ad.signed_html(wine['value_score'])}, כלומר "
-                                f"{ad.value_sentence(wine['value_score'])}.", unsafe_allow_html=True)
-                    st.markdown(ad.variety_rank_sentence(pct, wine["variety"], count))
+            with st.container(key="value_details"):   # the table's details: wide screens only
+                if not rows:
+                    st.caption("בחרו שורה בטבלה כדי לראות את פרטי היין.")
+                else:
+                    wine = result.iloc[rows[0]]
+                    with st.container(border=True, key="wine_card"):
+                        st.html(wine_card_html(wine))
+                        value_text, rank_text = wine_sentences(wine)
+                        st.markdown(value_text, unsafe_allow_html=True)
+                        st.markdown(rank_text)
 
 # --------------------------------------------------------------------------- check a wine
 with predict_tab:
@@ -316,7 +391,7 @@ with predict_tab:
     if model is None or metrics is None:
         _missing("artifacts/scientist/model.pkl")
     else:
-        st.caption("האפשרויות הן הקטגוריות שהמודל מכיר; קטגוריות נדירות מטופלות כ-\"Other\".")
+        st.caption("אזורים וזנים נדירים מקובצים יחד.")
         opts = ad.model_options(model)
         provinces = ad.options_by_parent(ranking, opts, "country", "province")
         regions = ad.options_by_parent(ranking, opts, "province", "region_1")
@@ -337,7 +412,7 @@ with predict_tab:
                                     index=_index(province_opts, "province", {"country": country}),
                                     key="form_province")
             region_opts = [ad.UNKNOWN] + sorted(regions.get(province, []))  # "לא ידוע" stays first
-            region = c1.selectbox("אזור (region_1)", region_opts, key="form_region")
+            region = c1.selectbox("אזור", region_opts, key="form_region")
             variety_opts = sorted(opts["variety"])
             variety = c2.selectbox("זן", variety_opts, index=_index(variety_opts, "variety"),
                                    key="form_variety")
@@ -348,20 +423,25 @@ with predict_tab:
         if submitted:
             row = {"price": price, "vintage": None if vintage == ad.UNKNOWN else vintage,
                    "country": country, "province": province, "variety": variety, "region_1": region}
+            # Everything slow is computed first. The indicator appears only if that takes more than
+            # half a second (a CSS delay), and is removed before the results are shown.
+            waiting = st.empty()
+            waiting.html(thinking.predict_html())
             points = ad.predict_points(model, metrics, row)
+            if ranking is not None:
+                low, high, _level = ad.price_band(ranking, country, variety)
+                curve = _curve(ad.file_fingerprint([ad.model_file(config)]),
+                               tuple(sorted((k, v) for k, v in row.items() if k != "price")),
+                               tuple(ad.price_grid(price, low, high)), model, metrics)
+                similar, levels = ad.similar_wines(ranking, country, variety, price)
+            waiting.empty()
             st.metric("ניקוד צפוי", ad.score_text(points), help=ad.GLOSSARY["ניקוד צפוי"])
             if band is not None:
                 st.markdown(ad.prediction_sentence(points, band))
-            st.caption(f"התחזית המדויקת: {points:.1f} · {ad.accuracy_sentence(metrics)} "
-                       f"(המודל {metrics['selected']}).")
+            st.caption(f"התחזית המדויקת: {points:.1f} · {ad.accuracy_sentence(metrics)}.")
 
             if ranking is not None:
                 st.subheader("האם שווה לשלם יותר?")
-                low, high, _level = ad.price_band(ranking, country, variety)
-                grid = ad.price_grid(price, low, high)
-                curve = _curve(ad.file_fingerprint([ad.model_file(config)]),
-                               tuple(sorted((k, v) for k, v in row.items() if k != "price")),
-                               tuple(grid), model, metrics)
                 st.markdown(f"**{CHART_TITLE}**")
                 st.altair_chart(price_chart(curve, price, points), width="stretch", key="price_chart")
                 sentence = ad.curve_sentence(curve, price, high)
@@ -371,7 +451,6 @@ with predict_tab:
                     st.caption(ad.RARE_PRICE_NOTE)
 
                 st.subheader("אולי תאהבו גם")
-                similar, levels = ad.similar_wines(ranking, country, variety, price)
                 st.caption(f"עד 5 יינות במחיר בין {ad.money(price / 1.5)} ל-{ad.money(price * 1.5)}, "
                            "עם ציון השווי הגבוה ביותר.")
                 if len(similar):
@@ -476,12 +555,13 @@ with learned_tab:
             st.markdown(ad.localize_countries(s4))
     report = resolve_path(config, "eda_report")
     if report.exists():
-        st.download_button("הורדת דוח ה-EDA המלא (HTML)", report.read_bytes(),
+        st.download_button("הורדת הדוח המלא (HTML)", report.read_bytes(),
                            file_name="eda_report.html", mime="text/html")
 
 # --------------------------------------------------------------------------- how it works
 with how_tab:
     st.markdown(TAB_INTRO["how"])
+    st.caption(SOURCE_NOTE)
     summary = data["summary"]
     if summary is None:
         _missing("artifacts/run_summary.json")
@@ -598,6 +678,4 @@ def _karmi_data():
 
 
 # Outside the tabs, so the button floats over every tab (style.css places it bottom-left).
-karmi.render(_karmi_data, ad.file_fingerprint([*ad.data_files(config).values(), ad.model_file(config),
-                                                resolve_path(config, "value_ranking")]),
-             config["llm"], APP_DIR.parent / ".env")
+karmi.render(_karmi_data, ALL_FP, config["llm"], APP_DIR.parent / ".env")

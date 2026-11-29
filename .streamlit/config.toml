@@ -6,6 +6,10 @@
 # for the hero image. A file URL instead of base64 keeps the CSS small on every rerun.
 enableStaticServing = true
 
+[client]
+# Only the items Streamlit Cloud adds (Share, GitHub...): no Deploy, Rerun or Clear cache.
+toolbarMode = "minimal"
+
 [theme]
 # Wine cellar palette. Gold (#C9A227) is decoration only (dividers, card borders), never text:
 # on the cream background its contrast is about 2.2:1. Contrast checks: tests/test_app_text.py.

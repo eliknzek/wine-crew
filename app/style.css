@@ -150,6 +150,33 @@
 .st-key-top3 [data-testid="stColumn"] [data-testid="stLayoutWrapper"],
 .st-key-similar_cards [data-testid="stColumn"] [data-testid="stLayoutWrapper"] { flex: 1 1 auto; }
 
+/* ---- Value wines: table on wide screens, cards on phones -------------------------------- */
+/* Karmi's button covers the first 92px from the window's left edge. While the page margin is
+   narrower than that (windows up to about 1344px), the table moves right; wider: no padding. */
+.st-key-value_desktop {
+  padding-left: max(0px, calc(104px - max(0px, (100vw - var(--page-max)) / 2) - var(--page-pad)));
+}
+.st-key-value_mobile { display: none; }
+.st-key-value_mobile [data-testid="stHeading"] h3 { text-align: center; }
+.st-key-value_mobile [data-testid="stHeading"] h3::after { margin-inline: auto; }
+.m-wine {
+  background: var(--wine-card); border: 1px solid #E8DFD2; border-top: 2px solid var(--wine-gold);
+  border-radius: 4px; margin-bottom: 0.75rem; direction: rtl;
+}
+.m-wine summary {
+  display: flex; flex-direction: column; align-items: center; gap: 0.35rem; text-align: center;
+  padding: var(--card-pad); cursor: pointer; list-style: none;
+}
+.m-wine summary::-webkit-details-marker { display: none; }
+.m-wine summary:focus-visible { outline: 3px solid var(--wine-red); outline-offset: 2px; }
+.m-wine .wine-name { unicode-bidi: isolate; }
+.m-wine-hint { font-size: 0.85rem; color: var(--wine-red); text-decoration: underline; }
+.m-wine-hint::after { content: "▾"; display: inline-block; margin-inline-start: 0.4rem; font-size: 1.1rem; line-height: 1; }
+.m-wine[open] .m-wine-hint::after { content: "▴"; }
+.m-wine-body { padding: 0.75rem var(--card-pad) var(--card-pad); border-top: 1px dotted var(--wine-gold); text-align: right; }
+.m-wine-body p { margin: 0.35rem 0 0; }
+.m-wine-body .wine-props { margin-bottom: 0.5rem; }
+
 /* ---- Wine card in product-page style, with a faint grape drawing behind ---------------- */
 .st-key-wine_card {
   background: var(--wine-card) var(--wine-grapes) left 1.5rem center / auto 85% no-repeat;
@@ -443,22 +470,63 @@
   min-height: 0; padding: 0.2rem 0.7rem; border-radius: 999px !important;
 }
 [class*="st-key-karmi_choices_"] button p { font-size: 0.85rem; }
-/* "Typing": three dots that blink one after another while Karmi waits for the model. */
-.karmi-typing { display: inline-flex; gap: 5px; padding: 0.55rem 0; }
-.karmi-typing span {
-  width: 7px; height: 7px; border-radius: 50%; background: var(--wine-red);
+/* "Thinking" (app/thinking.py), while something is really running: Karmi's face tilts a little,
+   and a thought bubble holds three blinking dots and a short line. In the chat three lines take
+   turns, 1.5 seconds each (one 4.5 second cycle). */
+.karmi-think { display: flex; align-items: center; gap: 0.9rem; direction: rtl; padding: 0.5rem; }
+.karmi-think-face {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--wine-gold);
+  background: var(--wine-cream) url("app/static/karmi-face.webp") center / cover no-repeat;
+  animation: karmi-tilt 2.4s ease-in-out infinite;
+}
+.karmi-think-bubble {
+  position: relative; display: inline-flex; align-items: center; gap: 0.6rem;
+  padding: 0.45rem 0.85rem; border-radius: 18px; background: var(--wine-cream);
+  border: 1px solid var(--wine-gold); color: #4A403A; font-size: 0.95rem;
+}
+/* Two small circles from the bubble toward the face (which is on its right). */
+.karmi-think-bubble::before, .karmi-think-bubble::after {
+  content: ""; position: absolute; border-radius: 50%;
+  background: var(--wine-cream); border: 1px solid var(--wine-gold);
+}
+.karmi-think-bubble::before { width: 8px; height: 8px; right: -7px; bottom: 3px; }
+.karmi-think-bubble::after { width: 5px; height: 5px; right: -13px; bottom: -3px; }
+.karmi-think-dots { display: inline-flex; gap: 4px; }
+.karmi-think-dots i {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--wine-red);
   animation: karmi-blink 1.2s ease-in-out infinite;
 }
-.karmi-typing span:nth-child(2) { animation-delay: 0.2s; }
-.karmi-typing span:nth-child(3) { animation-delay: 0.4s; }
+.karmi-think-dots i:nth-child(2) { animation-delay: 0.2s; }
+.karmi-think-dots i:nth-child(3) { animation-delay: 0.4s; }
+.karmi-think-lines { display: inline-grid; }
+.karmi-think-lines span { grid-area: 1 / 1; white-space: nowrap; }
+.karmi-think-rotate span { opacity: 0; animation: karmi-line 4.5s linear infinite; }
+.karmi-think-rotate span:nth-child(2) { animation-delay: 1.5s; }
+.karmi-think-rotate span:nth-child(3) { animation-delay: 3s; }
+@keyframes karmi-tilt { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(6deg); } }
+@keyframes karmi-line { 0%, 33.3% { opacity: 1; } 33.4%, 100% { opacity: 0; } }
+/* First load: in the middle of the page, bigger. */
+.karmi-think-load { flex-direction: column; justify-content: center; min-height: 60vh; gap: 1rem; }
+.karmi-think-load .karmi-think-face { width: 96px; height: 96px; border-width: 2px; }
+.karmi-think-load .karmi-think-bubble { font-size: 1.1rem; padding: 0.6rem 1.1rem; }
+.karmi-think-load .karmi-think-bubble::before { right: 50%; bottom: auto; top: -9px; }
+.karmi-think-load .karmi-think-bubble::after { right: 48%; bottom: auto; top: -16px; }
+/* Prediction: takes no room and is not seen for the first half second. */
+.karmi-think-predict {
+  max-height: 0; padding-block: 0; overflow: hidden; opacity: 0;
+  animation: karmi-wait 0.01s linear 0.5s forwards;
+}
+@keyframes karmi-wait { to { max-height: 100px; padding-block: 0.5rem; opacity: 1; } }
 @keyframes karmi-blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
 /* Reduced motion: no floating, ring, tilt or blinking. */
 @media (prefers-reduced-motion: reduce) {
-  .st-key-karmi button::before, .st-key-karmi button::after, .karmi-typing span {
+  .st-key-karmi button::before, .st-key-karmi button::after,
+  .karmi-think-face, .karmi-think-dots i, .karmi-think-rotate span {
     animation: none !important; transition: none !important;
   }
   .st-key-karmi button:hover::before, .st-key-karmi button:focus-visible::before { transform: none !important; }
-  .karmi-typing span { opacity: 0.7; }
+  .karmi-think-dots { display: none; }                      /* only the text, and only the first line */
+  .karmi-think-rotate span:first-child { opacity: 1; }
   .karmi-video { display: none; }   /* the still image (the circle's background) stays */
 }
 
@@ -482,6 +550,10 @@
   }
   [data-testid="stTabs"] [data-testid="stTab"] p { font-size: 0.8rem; white-space: normal; text-align: center; line-height: 1.2; }
   .wine-props { grid-template-columns: 1fr; }
+  /* Value wines: cards instead of the table. The list starts with the same three wines as the
+     "top 3" block, so that block is not shown as well. */
+  .st-key-value_desktop, .st-key-value_details, .st-key-top3 { display: none; }
+  .st-key-value_mobile { display: flex; }
   /* Cards stacked one per row: natural height, no stretching. */
   .st-key-top3 [data-testid="stColumn"] > [data-testid="stVerticalBlock"],
   .st-key-similar_cards [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { height: auto; }

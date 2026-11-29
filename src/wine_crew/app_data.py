@@ -389,6 +389,12 @@ def score_text(points: float) -> str:
     return f"{_clip_points(points)}: {score_label(points)}"
 
 
+def table_score(points: float) -> str:
+    """score_text for a table cell: right-to-left as one unit, and padded so that sorting the
+    column as text keeps the order of the numbers (" 97" before "100")."""
+    return f"\u2067{score_text(points).rjust(len(score_text(points)) + (points < 100))}\u2069"
+
+
 def value_sentence(score: float) -> str:
     """value_score in words: how far above (or below) the points expected for such a wine at this price."""
     shown = round(float(score), 1)
@@ -681,6 +687,13 @@ def short_title(title: Any, max_chars: int = 40) -> str:
 
 WINE_PROPS = [("country", "מדינה"), ("province", "מחוז"), ("region_1", "אזור"), ("variety", "זן"),
               ("vintage", "בציר")]
+
+
+def text_width(values, minimum: int = 112) -> int:
+    """A table column width (px) that fits the longest of these values: the grid cannot wrap text
+    and its automatic width cuts long names. About 7.4px per character of the 14px body font."""
+    longest = max((len(str(v)) for v in values), default=0)
+    return max(minimum, round(longest * 7.4) + 22)
 
 
 def wine_props(wine) -> list[tuple[str, str]]:

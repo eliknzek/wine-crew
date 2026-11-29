@@ -375,8 +375,11 @@ def test_css_turns_every_karmi_animation_off_for_reduced_motion():
     css = (REPO_ROOT / "app" / "style.css").read_text(encoding="utf-8")
     start = css.index("@media (prefers-reduced-motion: reduce)")
     block = css[start:css.index("\n}\n", start)]
-    assert ".st-key-karmi" in block and ".karmi-typing span" in block and "animation: none" in block
-    for name in ("karmi-float", "karmi-ring", "karmi-blink"):
+    assert ".st-key-karmi" in block and "animation: none" in block
+    for part in (".karmi-think-face", ".karmi-think-dots i", ".karmi-think-rotate span"):
+        assert part in block[:block.index("animation: none")]
+    assert ".karmi-think-rotate span:first-child { opacity: 1; }" in block
+    for name in ("karmi-float", "karmi-ring", "karmi-blink", "karmi-tilt", "karmi-line"):
         assert f"@keyframes {name}" in css
 
 
@@ -626,7 +629,7 @@ def test_css_animates_only_the_buttons_drawing_never_the_panel():
             continue
         parts = [p.strip() for p in selector.split(",")]
         assert not any(p in (".st-key-karmi",) or "stPopoverBody" in p or "karmi_panel" in p for p in parts), selector
-        assert all(p.endswith(("::before", "::after")) or "karmi-typing" in p for p in parts), selector
+        assert all(p.endswith(("::before", "::after")) or "karmi-think" in p for p in parts), selector
     stop = re.search(r"\.st-key-karmi:has\(\.karmi-open\) button::before,\s*"
                      r"\.st-key-karmi:has\(\.karmi-open\) button::after\s*\{([^}]*)\}", css)
     assert stop and "animation: none" in stop.group(1)
