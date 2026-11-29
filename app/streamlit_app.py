@@ -102,14 +102,16 @@ FOOTER = ('<footer class="wine-footer">אלי ומתנאל · פרויקט קו�
           'github.com/eliknzek/wine-crew</a> · נבנה עם CrewAI ו-Streamlit</footer>')
 COLOR_HELP = ("בנתונים אין צבע, ולכן הוא נקבע לפי הזן. מבעבעים, יינות מחוזקים וזנים בלי צבע ברור מופיעים רק ב\"הכל\".")
 TITLE_HELP = "שמות ארוכים מקוצרים בטבלה. השם המלא בכרטיס היין (בחרו שורה) ובקובץ ה-CSV."
-# Decorative photo strips at the top of two tabs (no text on them; images in app/static/, set in
-# style.css). Only "בדוק יין" and "מה למדנו": the first tab is right under the hero, and the
-# technical tab does not need decoration.
+# Decorative photos in two tabs, beside the content so that the content comes first (style.css:
+# the form's height in "בדוק יין", from 901px; 180px beside the intro in "מה למדנו", from 641px).
+# Below those widths no <source> matches and the <img> has no src, so nothing is fetched there.
 BANDS = {
-    "predict": '<img class="tab-band band-check" src="app/static/pour-glass-whole.webp" width="1600" height="686" '
-               'loading="lazy" alt="יין אדום נמזג לכוס">',
-    "learned": '<img class="tab-band band-learned" src="app/static/grape-cluster-whole.webp" width="1600" height="938" '
-               'loading="lazy" alt="אשכול ענבים על הגפן">',
+    "predict": '<picture><source media="(min-width: 901px)" srcset="app/static/pour-glass-whole.webp">'
+               '<img class="tab-band band-check" width="1600" height="686" loading="lazy" '
+               'alt="יין אדום נמזג לכוס"></picture>',
+    "learned": '<picture><source media="(min-width: 641px)" srcset="app/static/grape-cluster-whole.webp">'
+               '<img class="tab-band band-learned" width="1600" height="938" loading="lazy" '
+               'alt="אשכול ענבים על הגפן"></picture>',
 }
 NO_RESULTS = ('<div class="no-results"><div class="no-results-text">'
               '<div class="no-results-title">לא נמצאו יינות</div>'
@@ -314,10 +316,13 @@ def _picks(fingerprint: tuple, _ranking: pd.DataFrame) -> pd.DataFrame:  # noqa:
 
 # The full-screen opening (the photo is in style.css), then the sections that lead to the tools.
 with st.container(key="hero"):
-    if landing.hero_label(numbers):
-        st.html(landing.hero_label(numbers))
+    # The film only on the first run of a session; any rerun shows its last frame.
+    st.html(landing.hero_karmi(first_run=not st.session_state.get("intro_shown")))
+    st.session_state["intro_shown"] = True
     st.title(landing.TITLE)
     st.markdown(landing.hero_sentence(numbers))
+    if landing.hero_label(numbers):
+        st.html(landing.hero_label(numbers))
     st.html(landing.hero_cta())
     st.html(landing.hero_arrow())
 with st.container(key="sec_how"):
@@ -331,7 +336,7 @@ if landing.numbers_html(numbers):
 with st.container(key="sec_karmi"):
     st.html(landing.karmi_html())
     st.button(landing.KARMI_BUTTON, key="open_karmi", on_click=karmi.open_chat)
-st.html(landing.tools_script(), unsafe_allow_javascript=True)
+st.html(landing.page_script(), unsafe_allow_javascript=True)
 with st.container(key="sec_tools"):
     st.html(landing.tools_head())
 
@@ -428,7 +433,6 @@ with value_tab:
 
 # --------------------------------------------------------------------------- check a wine
 with predict_tab:
-    st.html(BANDS["predict"])
     st.markdown(TAB_INTRO["predict"])
     model = _model(ad.file_fingerprint([ad.model_file(config)]))
     if model is None or metrics is None:
@@ -440,29 +444,31 @@ with predict_tab:
         regions = ad.options_by_parent(ranking, opts, "province", "region_1")
         lo, hi = ad.price_range(data["contract"])
         vmin, vmax = ad.vintage_range(config)
-        with st.container(border=True):
-            def _index(options, column, where=None):
-                # Default to the most common option in the data, not the first alphabetically.
-                top = ad.most_common(ranking, column, options, where)
-                return options.index(top) if top in options else 0
+        with st.container(key="check_row"):
+            with st.container(border=True):
+                def _index(options, column, where=None):
+                    # Default to the most common option in the data, not the first alphabetically.
+                    top = ad.most_common(ranking, column, options, where)
+                    return options.index(top) if top in options else 0
 
-            c1, c2 = st.columns(2)
-            country_opts = ad.sort_countries(opts["country"])
-            country = c1.selectbox("מדינה", country_opts, index=_index(country_opts, "country"),
-                                   format_func=ad.country_label, key="form_country")
-            province_opts = provinces.get(country) or sorted(opts["province"])
-            province = c2.selectbox("מחוז", province_opts,
-                                    index=_index(province_opts, "province", {"country": country}),
-                                    key="form_province")
-            region_opts = [ad.UNKNOWN] + sorted(regions.get(province, []))  # "לא ידוע" stays first
-            region = c1.selectbox("אזור", region_opts, key="form_region")
-            variety_opts = sorted(opts["variety"])
-            variety = c2.selectbox("זן", variety_opts, index=_index(variety_opts, "variety"),
-                                   key="form_variety")
-            price = c1.number_input("מחיר ($)", lo, hi, 25.0, step=1.0, key="form_price")
-            vintage = c2.selectbox("בציר", [ad.UNKNOWN] + list(range(vmax, vmin - 1, -1)), index=4,
-                                   key="form_vintage")
-            submitted = st.button("חזו ציון", type="primary", key="predict")
+                c1, c2 = st.columns(2)
+                country_opts = ad.sort_countries(opts["country"])
+                country = c1.selectbox("מדינה", country_opts, index=_index(country_opts, "country"),
+                                       format_func=ad.country_label, key="form_country")
+                province_opts = provinces.get(country) or sorted(opts["province"])
+                province = c2.selectbox("מחוז", province_opts,
+                                        index=_index(province_opts, "province", {"country": country}),
+                                        key="form_province")
+                region_opts = [ad.UNKNOWN] + sorted(regions.get(province, []))  # "לא ידוע" stays first
+                region = c1.selectbox("אזור", region_opts, key="form_region")
+                variety_opts = sorted(opts["variety"])
+                variety = c2.selectbox("זן", variety_opts, index=_index(variety_opts, "variety"),
+                                       key="form_variety")
+                price = c1.number_input("מחיר ($)", lo, hi, 25.0, step=1.0, key="form_price")
+                vintage = c2.selectbox("בציר", [ad.UNKNOWN] + list(range(vmax, vmin - 1, -1)), index=4,
+                                       key="form_vintage")
+                submitted = st.button("חזו ציון", type="primary", key="predict")
+            st.html(BANDS["predict"])
         if submitted:
             row = {"price": price, "vintage": None if vintage == ad.UNKNOWN else vintage,
                    "country": country, "province": province, "variety": variety, "region_1": region}
@@ -505,8 +511,9 @@ with predict_tab:
 
 # --------------------------------------------------------------------------- what we learned
 with learned_tab:
-    st.html(BANDS["learned"])
-    st.markdown(TAB_INTRO["learned"])
+    with st.container(key="learned_intro"):
+        st.markdown(TAB_INTRO["learned"])
+        st.html(BANDS["learned"])
     eda = data["eda_summary"]
     if eda is not None:
         kpi_row(ad.learned_kpis(eda), "kpis_learned")

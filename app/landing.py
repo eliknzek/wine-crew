@@ -31,8 +31,33 @@ KARMI_TEXT = "כרמי, היינן שלנו, יענה על כל שאלה על י
 KARMI_BUTTON = "לשוחח עם כרמי"
 
 
+KARMI_ALT = "כרמי מרים כוס יין וקורץ"
+# Karmi pours, tastes, raises his glass and winks: once, no loop, no sound, and it stays on its last
+# frame. The order matters: Safari plays WebM without its transparency, so the HEVC file is first;
+# Chrome and Firefox skip video/quicktime and take the WebM. With reduced motion no <source> matches,
+# so no video is fetched: style.css hides the <video>, and the <picture> (whose <img> has no src, so
+# it fetches nothing otherwise) shows the last frame.
+KARMI_VIDEO = (
+    '<video class="hero-karmi-video" autoplay muted playsinline aria-hidden="true" width="356" height="760" '
+    'poster="app/static/karmi-intro-first.webp">'
+    '<source src="app/static/karmi-intro.mov" type=\'video/quicktime; codecs="hvc1"\' '
+    'media="(prefers-reduced-motion: no-preference)">'
+    '<source src="app/static/karmi-intro.webm" type="video/webm" '
+    'media="(prefers-reduced-motion: no-preference)"></video>'
+    '<picture class="hero-karmi-still"><source media="(prefers-reduced-motion: reduce)" '
+    'srcset="app/static/karmi-intro-last.webp"><img alt="" width="356" height="760"></picture>')
+KARMI_STILL = '<img src="app/static/karmi-intro-last.webp" alt="" width="356" height="760">'
+
+
+def hero_karmi(first_run: bool) -> str:
+    """Karmi above the title: the film on the first run of a session, its last frame afterwards (a
+    rerun would start the film again). The place is the same in both, so nothing moves."""
+    return (f'<div class="hero-karmi" role="img" aria-label="{KARMI_ALT}">'
+            f'{KARMI_VIDEO if first_run else KARMI_STILL}</div>')
+
+
 def hero_label(numbers: dict[str, Any]) -> str:
-    """The small line above the title; empty without row_count."""
+    """The small line under the sentence; empty without row_count."""
     if "row_count" not in numbers:
         return ""
     return f'<div class="hero-label">מבוסס על {numbers["row_count"]:,} ביקורות של מבקרי יין</div>'
@@ -53,12 +78,21 @@ def hero_arrow() -> str:
     return f'<a class="hero-arrow" href="#{NEXT_SECTION}" aria-label="גלילה אל איך זה עובד"><span></span></a>'
 
 
-def tools_script() -> str:
-    """A click on a link to the tools also opens the first tab ("מצא יין שווה"), then scrolls (smoothly
-    or not, as style.css says). Streamlit has no way to do both from the server: a link does not reach
+def page_script() -> str:
+    """The one script in the app; it runs once per page. First: Chrome sometimes does not start the
+    opening's muted autoplay film (about one load in twenty in our checks), so it is asked to play, now
+    or when it is ready (the script may run before the film is in the page); where a browser refuses,
+    the poster stays. Second: a click on a link to the tools also opens the first tab ("מצא יין שווה"),
+    then scrolls (smoothly or not, as style.css says). Streamlit has no way to do both from the server: a link does not reach
     it, and a button does not scroll. Without this script, or if Streamlit's markup changes, the link
     still scrolls to the tools. Registered once per page, whatever the number of reruns."""
     return f"""<script>if (!window.wineToolsLink) {{ window.wineToolsLink = true;
+const startFilm = (film) => {{
+  if (film && film.matches && film.matches('.hero-karmi-video') && film.paused && !film.currentTime
+      && !matchMedia('(prefers-reduced-motion: reduce)').matches) film.play().catch(() => {{}});
+}};
+document.addEventListener('canplay', (event) => startFilm(event.target), true);
+startFilm(document.querySelector('.hero-karmi-video'));
 document.addEventListener('click', (event) => {{
   const link = event.target.closest && event.target.closest('a[href="#{ANCHOR}"]');
   const tools = document.getElementById('{ANCHOR}');

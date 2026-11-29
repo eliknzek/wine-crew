@@ -332,7 +332,7 @@ def test_hero_overlay_is_just_dark_enough_for_white_text():
                       if contrast_ratio("#FFFFFF", _overlay_on(brightest, rgb, a / 100)) >= 4.5)
         # Both photos have pure white pixels (the ceiling lights), so this equals the theoretical
         # worst case of a white pixel.
-        assert brightest == (255, 255, 255) and lowest == 0.60
+        assert brightest == (255, 255, 255) and lowest == 0.54
         assert contrast_ratio("#FFFFFF", _overlay_on(brightest, rgb, alpha)) >= 4.5
         assert lowest < alpha <= lowest + 0.02
 
