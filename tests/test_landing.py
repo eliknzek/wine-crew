@@ -59,10 +59,18 @@ def test_hero_texts_come_from_the_artifacts(app):
         "מצאנו את היינות שקיבלו ציון גבוה ממה שהמחיר שלהם מבטיח.")
 
 
-def test_the_button_leads_to_the_tools_and_the_arrow_to_the_next_section(app):
-    assert '<a class="hero-cta" href="#tools">מצאו יין שווה</a>' in _bodies(app)
+def test_the_openings_button_and_arrow_lead_to_the_next_section(app):
+    assert '<a class="cta hero-cta" href="#how">בואו נתחיל</a>' in _bodies(app)
     assert 'href="#how"' in _body(app, "hero-arrow") and "aria-label" in _body(app, "hero-arrow")
     assert sum('id="tools"' in b for b in _bodies(app)) == 1
+
+
+def test_the_button_under_the_picks_leads_to_the_tools(app):
+    body = _body(app, 'class="picks"')
+    link = '<a class="cta picks-cta" href="#tools">חפשו יין בעצמכם</a>'
+    assert body.endswith(link) and body.index("picks-more") < body.index("picks-cta")
+    page = " ".join(b for b in _bodies(app) if "<script" not in b)
+    assert page.count('href="#tools"') == 1 and "מצאו יין שווה" not in page
 
 
 def test_sections_are_in_order_and_the_anchor_is_right_above_the_tabs(app):
@@ -185,7 +193,7 @@ def test_changing_tabs_does_not_shorten_the_page():
 
 
 def test_karmi_button_looks_like_the_opening_button():
-    assert re.search(r"\.hero-cta, \.st-key-open_karmi button \{[^}]*background: var\(--wine-red\) !important", CSS)
+    assert re.search(r"\.cta, \.st-key-open_karmi button \{[^}]*background: var\(--wine-red\) !important", CSS)
 
 
 def test_title_and_sentence_are_balanced():
@@ -244,7 +252,7 @@ def test_tools_link_script_is_there_once_and_the_link_works_without_it(app):
     scripts = [b for b in _bodies(app) if "<script" in b]
     assert len(scripts) == 1 and "wineToolsLink" in scripts[0] and 'a[href="#tools"]' in scripts[0]
     assert "tab.click()" in scripts[0] and "scrollIntoView()" in scripts[0]      # smooth or not: style.css
-    assert '<a class="hero-cta" href="#tools">' in " ".join(_bodies(app))
+    assert '<a class="cta picks-cta" href="#tools">' in " ".join(_bodies(app))
 
 
 def test_the_users_circle_has_an_icon():

@@ -14,9 +14,10 @@ from wine_crew import app_data as ad
 
 TITLE = "יין מצוין, במחיר שלא מצפים לו"
 PROMISE = "מצאנו את היינות שקיבלו ציון גבוה ממה שהמחיר שלהם מבטיח."
-CTA = "מצאו יין שווה"
-ANCHOR = "tools"        # the opening's button goes here...
-NEXT_SECTION = "how"    # ...and its arrow to the first section
+CTA = "בואו נתחיל"                  # the opening's button and arrow go to the first section
+NEXT_SECTION = "how"
+TOOLS_CTA = "חפשו יין בעצמכם"       # under the picks: to the tools, with the first tab open
+ANCHOR = "tools"
 PICKS = 10
 PHONE_PICKS = 3   # shown before "show all" on a phone (also in style.css)
 DIVIDER = '<div class="wine-divider" role="presentation"></div>'
@@ -45,7 +46,7 @@ def hero_sentence(numbers: dict[str, Any]) -> str:
 
 
 def hero_cta() -> str:
-    return f'<a class="hero-cta" href="#{ANCHOR}">{CTA}</a>'
+    return f'<a class="cta hero-cta" href="#{NEXT_SECTION}">{CTA}</a>'
 
 
 def hero_arrow() -> str:
@@ -70,7 +71,7 @@ document.addEventListener('click', (event) => {{
 
 
 def tools_head() -> str:
-    """Right above the tabs; the opening's button scrolls here."""
+    """Right above the tabs; the button under the picks scrolls here."""
     return section_head(ANCHOR, "הכלים", "חפשו בעצמכם")
 
 
@@ -101,7 +102,8 @@ def picks_html(wines: pd.DataFrame, numbers: dict[str, Any]) -> str:
     more = (f'<details class="picks-more"><summary>הצג את כל {len(cards)}</summary>'
             f'<div class="picks-rest">{"".join(cards[PHONE_PICKS:])}</div></details>'
             if len(cards) > PHONE_PICKS else "")
-    return f'{head}<div class="picks">{"".join(cards)}</div>{more}'
+    return (f'{head}<div class="picks">{"".join(cards)}</div>{more}'
+            f'<a class="cta picks-cta" href="#{ANCHOR}">{TOOLS_CTA}</a>')
 
 
 def steps_html() -> str:
