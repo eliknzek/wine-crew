@@ -27,6 +27,7 @@ from wine_crew.tools.model_report import metrics_table_md  # noqa: E402
 
 README = REPO_ROOT / "README.md"
 TOP_WINES = 5
+RLM = "\u200f"   # GitHub sets each list's direction by its first letter; this keeps "- **Austria**" right-to-left
 # The last committed run whose log still has CrewAI's 4x count (see the cost section).
 INFLATED_LOG = REPO_ROOT / "logs" / "run_20261119-103451.log"
 AGENTS_PER_CREW = 4
@@ -59,6 +60,7 @@ def insights_block(a: dict[str, Any]) -> str:
     body = re.sub(r"^## (.+)$", r"**\1**", body, flags=re.MULTILINE)
     body = re.sub(r"^### (.+)$", r"*\1:*", body, flags=re.MULTILINE)
     body = re.sub(r"^(\*.+\*)$", r"\n\1\n", body, flags=re.MULTILINE)    # blank lines around each heading
+    body = re.sub(r"^- (?=\*\*[A-Za-z])", f"- {RLM}", body, flags=re.MULTILINE)
     return re.sub(r"\n{3,}", "\n\n", body).strip()
 
 

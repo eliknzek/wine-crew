@@ -36,7 +36,7 @@
 
 ### המודלים
 
-**baseline** מנחש את הממוצע, **v1** הוא Ridge, ו-**v2** הוא HistGradientBoosting שמקבל גם את האזור (`region_1`). ‏MAE הוא השגיאה הממוצעת בנקודות, והוא המדד הראשי. מקור: [`metrics.json`](artifacts/scientist/metrics.json).
+השווינו שלושה מודלים: **baseline** מנחש את הממוצע, **v1** הוא Ridge, ו-**v2** הוא HistGradientBoosting שמקבל גם את האזור (`region_1`). ‏MAE הוא השגיאה הממוצעת בנקודות, והוא המדד הראשי. מקור: [`metrics.json`](artifacts/scientist/metrics.json).
 
 <!-- auto:metrics -->
 
@@ -67,18 +67,18 @@
 
 *מדינות:*
 
-- **Austria**: ניקוד חציוני 90, מחיר חציוני $25
-- **Australia**: ניקוד חציוני 89, מחיר חציוני $21
-- **France**: ניקוד חציוני 89, מחיר חציוני $25
-- **Israel**: ניקוד חציוני 89, מחיר חציוני $25
-- **Portugal**: ניקוד חציוני 88, מחיר חציוני $17
-- **New Zealand**: ניקוד חציוני 88, מחיר חציוני $20
+- ‏**Austria**: ניקוד חציוני 90, מחיר חציוני $25
+- ‏**Australia**: ניקוד חציוני 89, מחיר חציוני $21
+- ‏**France**: ניקוד חציוני 89, מחיר חציוני $25
+- ‏**Israel**: ניקוד חציוני 89, מחיר חציוני $25
+- ‏**Portugal**: ניקוד חציוני 88, מחיר חציוני $17
+- ‏**New Zealand**: ניקוד חציוני 88, מחיר חציוני $20
 
 *זנים:*
 
-- **Riesling**: ניקוד חציוני 90, מחיר חציוני $22
-- **Portuguese Red**: ניקוד חציוני 89, מחיר חציוני $17
-- **Malbec**: ניקוד חציוני 88, מחיר חציוני $22
+- ‏**Riesling**: ניקוד חציוני 90, מחיר חציוני $22
+- ‏**Portuguese Red**: ניקוד חציוני 89, מחיר חציוני $17
+- ‏**Malbec**: ניקוד חציוני 88, מחיר חציוני $22
 
 **היכן הנתונים מוטים?**
 
@@ -105,7 +105,7 @@
 
 ## הארכיטקטורה
 
-Flow אחד (`WineFlow` ב-[`flow.py`](src/wine_crew/flow.py)) מריץ שני crews בשרשרת. בין השלבים יש שערים ב-Python, שקוראים את הקבצים עצמם ולא סומכים על הדיווח של הסוכנים.
+תהליך אחד (`WineFlow`, Flow של CrewAI, ב-[`flow.py`](src/wine_crew/flow.py)) מריץ שני crews בשרשרת. בין השלבים יש שערים ב-Python, שקוראים את הקבצים עצמם ולא סומכים על הדיווח של הסוכנים.
 
 ```mermaid
 flowchart TD
@@ -153,21 +153,21 @@ flowchart TD
 
 ## העיקרון: הסוכנים כותבים, Python מחשב
 
-הסוכנים מחליטים, קוראים לכלים ומתעדים. **כל חישוב נעשה בפונקציות Python דטרמיניסטיות** ([`tools/`](src/wine_crew/tools)), וה-LLM כותב טקסט רק ממה שהכלים החזירו.
+הסוכנים מחליטים, קוראים לכלים ומתעדים. **כל חישוב נעשה בפונקציות Python דטרמיניסטיות** ([`tools`](src/wine_crew/tools)), וה-LLM כותב טקסט רק ממה שהכלים החזירו.
 
 - **שחזוריות:** seed אחד (42) לכל פיצול, CV ומודל, טמפרטורה 0 וגרסאות נעולות. שתי ריצות על אותו קובץ נותנות אותן שורות, אותם מדדים ואותו דירוג. רק ניסוח הטקסט יכול להשתנות.
 - **הגדרות במקום אחד:** נתיבים, ספים ופרמטרים נמצאים ב-[`config.yaml`](config.yaml).
-- **Guardrails על כל משימה.** משימה שנכשלת לא מתקדמת:
+- ‏**Guardrails על כל משימה.** משימה שנכשלת לא מתקדמת:
   - **קבצים:** הכלים באמת יצרו את התוצרים.
   - **מספרים:** כל מספר ב-`insights.md` ובכרטיס המודל מופיע בנתונים ([`number_check.py`](src/wine_crew/number_check.py)).
   - **סגנון:** כותרות, מונחים ומשפטי תבנית קבועים.
   - **חוזה ו-features:** כישלון עוצר את Crew 2 מיד, בלי ניסיון חוזר.
-- **ריצה בטוחה:** כל ריצה כותבת ל-`build/runs/<run_id>/`, והתוצרים עוברים ל-`artifacts/` רק אם כל השערים עברו. כשריצה נכשלת, `artifacts/` נשאר בדיוק כמו שהיה, הסיכום הכושל נשמר ב-`logs/run_<ts>_summary.json`, והתיקייה הזמנית נשארת לבדיקה.
-- **תיעוד:** לכל ריצה יש לוג ב-`logs/` (זמנים, שורות, תוצאת כל שער, טוקנים ועלות) וסיכום ב-[`run_summary.json`](artifacts/run_summary.json).
+- **ריצה בטוחה:** כל ריצה כותבת לתיקייה זמנית משלה תחת `build/runs`, והתוצרים עוברים ל-`artifacts` רק אם כל השערים עברו. כשריצה נכשלת, `artifacts` נשאר בדיוק כמו שהיה, הסיכום הכושל נשמר ב-`logs/run_<ts>_summary.json`, והתיקייה הזמנית נשארת לבדיקה.
+- **תיעוד:** לכל ריצה יש לוג ב-`logs` (זמנים, שורות, תוצאת כל שער, טוקנים ועלות) וסיכום ב-[`run_summary.json`](artifacts/run_summary.json).
 
 ## האתר
 
-האתר (Streamlit, בעברית) רק קורא את `artifacts/` ואת `model.pkl`. הוא לא מריץ את ה-Flow.
+האתר (Streamlit, בעברית) רק קורא את `artifacts` ואת `model.pkl`. הוא לא מריץ את ה-Flow.
 
 | לשונית | מה יש בה |
 | --- | --- |
@@ -208,9 +208,10 @@ uv pip install -e .
 cp .env.example .env   # fill in OPENAI_API_KEY
 ```
 
-**2. נתונים** (כ-50MB, לא נשמרים ב-repo). ההתחברות ל-Kaggle היא עם `kaggle auth login`, `KAGGLE_API_TOKEN`, `~/.kaggle/access_token` או `~/.kaggle/kaggle.json`:
+**2. נתונים** (כ-50MB, לא נשמרים ב-repo). צריך להתחבר קודם ל-Kaggle. פרטי ההתחברות לא נלקחים מקובץ ה-env:
 
 ```bash
+# Kaggle login: `kaggle auth login`, KAGGLE_API_TOKEN, ~/.kaggle/access_token or ~/.kaggle/kaggle.json
 python scripts/download_data.py          # skips if the file exists; prints the sha256
 python scripts/download_data.py --force  # download again
 ```
@@ -231,7 +232,7 @@ git add -f logs/run_<timestamp>.log
 
 התוצרים נכנסים ל-Git רק מריצות מלאות מכוונות, ולא אחרי כל ריצה.
 
-**4. הדגמת כשל מבוקר**, בלי לגעת ב-`artifacts/`:
+**4. הדגמת כשל מבוקר**, בלי לגעת ב-`artifacts`:
 
 ```bash
 python -m wine_crew.main --raw /tmp/missing.csv   # preflight fails at once, no LLM
@@ -240,7 +241,7 @@ python -m wine_crew.main --demo-fail features     # both crews run, gate 2 fails
 python -m wine_crew.main --demo-fail model        # both crews run, gate 3 fails
 ```
 
-הדגל `--demo-fail` משבש קובץ בתיקייה הזמנית בלבד, ונרשם בלוג כ-`DEMO`. ‏`--raw` מריץ על קובץ גולמי אחר, למשל קובץ קטוע, ואז שער 1 נכשל על מספר השורות.
+הדגל demo-fail משבש קובץ בתיקייה הזמנית בלבד, ונרשם בלוג כ-`DEMO`. הדגל raw מריץ על קובץ גולמי אחר, למשל קובץ קטוע, ואז שער 1 נכשל על מספר השורות.
 
 **5. האתר** (להרצת האתר לבד מספיק `uv pip install -r app/requirements.txt`):
 
@@ -291,15 +292,15 @@ python scripts/update_readme.py --check   # README matches artifacts/
 | נתיב | תוכן |
 | --- | --- |
 | [`config.yaml`](config.yaml) | seed, נתיבים, ספים, מודל LLM ומחירון |
-| [`src/wine_crew/tools/`](src/wine_crew/tools) | כלים דטרמיניסטיים: ניקוי, EDA, חוזה, מודלים |
-| [`src/wine_crew/crews/`](src/wine_crew/crews) | שני ה-crews: `analyst` ו-`scientist` |
+| [`src/wine_crew/tools`](src/wine_crew/tools) | כלים דטרמיניסטיים: ניקוי, EDA, חוזה, מודלים |
+| [`src/wine_crew/crews`](src/wine_crew/crews) | שני ה-crews: `analyst` ו-`scientist` |
 | [`src/wine_crew/flow.py`](src/wine_crew/flow.py), [`checks.py`](src/wine_crew/checks.py) | ה-Flow והשערים |
-| [`app/`](app) | אפליקציית Streamlit |
-| [`artifacts/`](artifacts) | תוצרי הריצה האחרונה |
-| [`logs/`](logs) | לוגים של ריצות |
-| [`scripts/`](scripts) | הורדת הנתונים ועדכון ה-README |
-| [`docs/`](docs) | האפיון, תבנית החוזה והצילום |
-| [`tests/`](tests) | בדיקות pytest |
+| [`app`](app) | אפליקציית Streamlit |
+| [`artifacts`](artifacts) | תוצרי הריצה האחרונה |
+| [`logs`](logs) | לוגים של ריצות |
+| [`scripts`](scripts) | הורדת הנתונים ועדכון ה-README |
+| [`docs`](docs) | האפיון, תבנית החוזה והצילום |
+| [`tests`](tests) | בדיקות pytest |
 
 ## מגבלות
 
