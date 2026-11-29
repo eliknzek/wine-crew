@@ -83,7 +83,7 @@ def test_phone_list_is_the_first_ten_wines_with_their_details(app, ranking):
     assert len(cards) == 10
     for card, (_, wine) in zip(cards, wines.iterrows()):
         assert html.escape(wine["title"]) in card and ad.money(wine["price"]) in card
-        assert ad.score_text(wine["points"]) in card and ad.signed_html(wine["value_score"]) in card
+        assert ad.critics_score(wine["points"]) in card and ad.signed_html(wine["value_score"]) in card
         body = card.split("</summary>")[1]
         for label, value in ad.wine_props(wine):
             assert f"<dt>{label}</dt><dd>{html.escape(value)}</dd>" in body

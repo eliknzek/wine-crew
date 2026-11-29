@@ -70,7 +70,7 @@ def wine_cards_html(wines: list[dict]) -> str:
         '<div class="karmi-wine">'
         f'<div class="karmi-wine-name"><bdi dir="ltr">{html.escape(str(w["title"]))}</bdi></div>'
         '<div class="karmi-tags">'
-        f'<span class="karmi-tag">{int(w["points"])} · {html.escape(w["score_label"])}</span>'
+        f'<span class="karmi-tag">{html.escape(ad.critics_score(w["points"]))}</span>'
         f'<span class="karmi-tag karmi-price">{ad.money(w["price"])}</span>'
         f'<span class="karmi-tag">ציון שווי {ad.signed_html(w["value_score"])}</span>'
         '</div></div>' for w in wines)

@@ -402,6 +402,16 @@ def _clip_points(value: float) -> int:
     return int(min(max(math.floor(value + 0.5), POINTS_MIN), POINTS_MAX))
 
 
+def whole_points(value: float) -> int:
+    """A score as the cards show it: a whole number, 80-100."""
+    return _clip_points(value)
+
+
+def critics_score(points: float) -> str:
+    """"ציון המבקרים 97 · יוצא דופן": a score that says what it is (cards; the table has a heading)."""
+    return f"ציון המבקרים {_clip_points(points)} · {score_label(points)}"
+
+
 def score_label(points: float) -> str:
     """The WineEnthusiast word for a score, after rounding to a whole number (clipped to 80-100)."""
     rounded = _clip_points(points)

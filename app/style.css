@@ -87,12 +87,16 @@
   text-align: center;
 }
 .hero-label { color: #FFFFFF; font-size: 0.95rem; letter-spacing: 0.04em; text-align: center; direction: rtl; }
-.hero-cta {
-  display: table; margin: 0.75rem auto 0; padding: 0.8rem 2.2rem; border-radius: 2px;
-  background: var(--wine-red); border: 1px solid var(--wine-gold);
+.hero-cta, .st-key-open_karmi button {
+  padding: 0.8rem 2.2rem; border-radius: 2px;
+  background: var(--wine-red) !important; border: 1px solid var(--wine-gold) !important;
   color: #FFFFFF !important; font-size: 1.1rem; font-weight: 500; text-decoration: none !important;
 }
-.hero-cta:hover, .hero-cta:focus-visible { background: #FFFFFF; color: var(--wine-red) !important; }
+.hero-cta { display: table; margin: 0.75rem auto 0; }
+.st-key-open_karmi button p { font-size: 1.1rem; }
+.hero-cta:hover, .hero-cta:focus-visible, .st-key-open_karmi button:hover, .st-key-open_karmi button:focus-visible {
+  background: #FFFFFF !important; color: var(--wine-red) !important;
+}
 .hero-cta:focus-visible, .hero-arrow:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 3px; }
 /* The arrow sits at the bottom of the photo, whatever the height of the text. */
 .st-key-hero [data-testid="stElementContainer"]:has(.hero-arrow) {
@@ -115,7 +119,7 @@
   font-size: clamp(2.1rem, 6.2vw, 4.4rem); line-height: 1.15;
   padding: 0;   /* Streamlit pads h1 heavily */
   /* Break only between words, never inside one. */
-  word-break: keep-all; overflow-wrap: normal; hyphens: none;
+  word-break: keep-all; overflow-wrap: normal; hyphens: none; text-wrap: balance;
 }
 /* Streamlit dims captions (opacity 0.6); inside the hero that would break the 4.5:1 contrast. */
 .st-key-hero [data-testid="stCaptionContainer"] { opacity: 1; }
@@ -124,7 +128,7 @@
 .st-key-hero [data-testid="stCaptionContainer"], .st-key-hero [data-testid="stMarkdownContainer"],
 .st-key-hero [data-testid="stCaptionContainer"] p { margin-top: 0 !important; margin-bottom: 0 !important; }
 .st-key-hero [data-testid="stCaptionContainer"] p { color: #FFFFFF; }
-.st-key-hero .stMarkdown p { max-width: 46rem; margin-inline: auto; margin-bottom: 0; font-size: 1.2rem; line-height: 1.6; }
+.st-key-hero .stMarkdown p { max-width: 46rem; margin-inline: auto; margin-bottom: 0; font-size: 1.2rem; line-height: 1.6; text-wrap: balance; }
 [data-testid="stHeaderActionElements"] { display: none; }   /* no link (anchor) icon next to headings */
 
 /* ---- Sections between the opening and the tools (app/landing.py) ------------------------- */
@@ -136,39 +140,40 @@
   font-size: clamp(1.6rem, 4vw, 2.4rem); line-height: 1.2; margin: 0.2rem 0 0; padding: 0;
 }
 .section-sub { color: #4A403A; margin: 0.5rem auto 0; max-width: 40rem; }   /* 9:1 on cream */
-/* The cellar's picks: a row that scrolls sideways and snaps; the last card in view is cut, as a hint. */
-.picks {
-  display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x proximity; direction: rtl;
-  padding: 0.75rem 0.25rem 1rem; scrollbar-width: thin; scrollbar-color: var(--wine-gold) transparent;
-}
-.picks:focus-visible { outline: 3px solid var(--wine-red); outline-offset: 2px; }
+/* The cellar's picks: a grid, two rows of five on a desktop; cards of one row share its height. */
+.picks, .picks-rest { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; direction: rtl; }
+.picks { padding-top: 0.75rem; }
 .pick {
-  flex: 0 0 clamp(220px, 20vw, 245px); scroll-snap-align: start; text-align: center;
-  display: flex; flex-direction: column; gap: 0.5rem; padding: var(--card-pad);
+  text-align: center; display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem;
   background: var(--wine-card); border: 1px solid #E8DFD2; border-top: 2px solid var(--wine-gold); border-radius: 4px;
 }
-.pick .wine-name { flex: 1 1 auto; }
-.pick-value { font-size: 0.95rem; color: #4A403A; }
-/* Three steps */
-.steps {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; direction: rtl;
-  list-style: none; margin: 0.75rem 0 0; padding: 0 !important;
-}
+.pick .wine-name { flex: 1 1 auto; overflow-wrap: anywhere; }
+.pick-score, .pick-value { font-size: 0.95rem; color: #4A403A; }   /* 10:1 on white */
+.picks-more { display: none; }   /* phones only, below */
+@media (max-width: 1100px) { .picks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .picks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Three steps beside their photo (above it on narrow screens) */
+.steps-row { display: grid; grid-template-columns: 1fr; gap: 1.5rem; align-items: center; direction: rtl; margin-top: 0.75rem; }
+.steps-img { display: block; width: 100%; height: auto; border-radius: 4px; }
+.steps { display: grid; gap: 1.5rem; direction: rtl; list-style: none; margin: 0; padding: 0 !important; }
+@media (min-width: 901px) { .steps-row { grid-template-columns: 1fr 1fr; gap: 2.5rem; } }
 .step { text-align: center; }
 .step-icon { display: block; width: 48px; height: 48px; margin: 0 auto 0.5rem; background: center / contain no-repeat; }
-.step-icon-budget { background-image: url("{{SVG:icon-find}}"); }
+.step-icon-budget { background-image: url("{{SVG:icon-budget}}"); }
 .step-icon-score { background-image: url("{{SVG:icon-check}}"); }
-.step-icon-find { background-image: url("{{SVG:icon-learned}}"); }   /* grapes-line is a faint watermark */
+.step-icon-find { background-image: url("{{SVG:icon-find}}"); }
 .step-title { font-family: var(--heading-font); font-weight: 700; font-size: 1.25rem; color: var(--wine-red); }
 .step p { margin: 0.25rem 0 0; color: #4A403A; }
 /* Invitation to Karmi */
 .st-key-sec_karmi { align-items: center; gap: 0.5rem; }
 .invite { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
 .invite-img { border-radius: 50%; border: 2px solid var(--wine-gold); background: var(--wine-cream); }
-/* Numbers strip: white on wine red (11:1) */
-.numbers {
-  display: flex; flex-wrap: wrap; justify-content: space-around; gap: 0.75rem 2rem; direction: rtl;
-  background: var(--wine-red); color: #FFFFFF; border-radius: 4px; padding: 1.25rem 1.5rem; text-align: center;
+/* Numbers strip: white over a photo with the opening's shade (wine red until it loads: 11:1) */
+.numbers { position: relative; overflow: hidden; border-radius: 4px; background: var(--wine-red); color: #FFFFFF; direction: rtl; }
+.numbers-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.numbers-items {
+  position: relative; display: flex; flex-wrap: wrap; justify-content: space-around; align-items: center;
+  gap: 0.75rem 2rem; min-height: 240px; padding: 1.5rem; text-align: center; background: var(--hero-shade);
 }
 .number { font-size: 1.1rem; }
 .number strong { font-family: var(--heading-font); font-size: 1.7rem; font-weight: 700; }
@@ -256,8 +261,12 @@
 .m-wine summary:focus-visible { outline: 3px solid var(--wine-red); outline-offset: 2px; }
 .m-wine .wine-name { unicode-bidi: isolate; }
 .m-wine-hint { font-size: 0.85rem; color: var(--wine-red); text-decoration: underline; }
-.m-wine-hint::after { content: "▾"; display: inline-block; margin-inline-start: 0.4rem; font-size: 1.1rem; line-height: 1; }
-.m-wine[open] .m-wine-hint::after { content: "▴"; }
+/* The arrow is drawn (a "▾" character would fetch a whole symbols font file). */
+.m-wine-hint::after {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-start: 0.5rem; vertical-align: 3px;
+  border-right: 1.5px solid var(--wine-red); border-bottom: 1.5px solid var(--wine-red); transform: rotate(45deg);
+}
+.m-wine[open] .m-wine-hint::after { transform: rotate(225deg); vertical-align: 0; }
 .m-wine-body { padding: 0.75rem var(--card-pad) var(--card-pad); border-top: 1px dotted var(--wine-gold); text-align: right; }
 .m-wine-body p { margin: 0.35rem 0 0; }
 .m-wine-body .wine-props { margin-bottom: 0.5rem; grid-template-columns: 1fr; }
@@ -293,14 +302,11 @@
 .wine-highlight span { font-size: 1.05rem; }
 
 /* ---- Photo strips at the top of a tab (decorative, no text on them) --------------------- */
-/* Files are pre-cropped to 4:1 (app/static/*-band.webp), so each weighs only what is shown. */
+/* The whole glass (21:9) and the whole cluster (about 16:9.4), up to 320px high and centered. */
 .tab-band {
-  height: 120px; margin: 0.25rem 0 1rem; border-radius: 4px;
-  border-bottom: 2px solid var(--wine-gold);
-  background: center / cover no-repeat;
+  display: block; width: auto; max-width: 100%; height: auto; max-height: 320px;
+  margin: 0.25rem auto 1rem; border-radius: 4px; border-bottom: 2px solid var(--wine-gold);
 }
-.band-check { background-image: url("app/static/pour-glass-band.webp"); background-position: 65% center; }
-.band-learned { background-image: url("app/static/grape-cluster-band.webp"); background-position: 60% center; }
 
 /* ---- No results: short text beside a portrait photo ------------------------------------ */
 .no-results {
@@ -522,9 +528,10 @@
 [data-testid="stPopoverBody"] [data-testid="stChatMessageAvatarCustom"] {
   border-radius: 50%; border: 1.5px solid var(--wine-gold); object-fit: cover;
 }
-/* The user: a plain circle in the site's colors instead of Streamlit's default face icon. */
+/* The user: a drawn head and shoulders in a circle, instead of Streamlit's default face icon. */
 [data-testid="stPopoverBody"] [data-testid="stChatMessageAvatarUser"] {
-  background: var(--wine-cream); border: 2px solid var(--wine-red); border-radius: 50%;
+  background: var(--wine-cream) url("{{SVG:icon-user}}") center / 70% no-repeat;
+  border: 2px solid var(--wine-red); border-radius: 50%;
 }
 [data-testid="stPopoverBody"] [data-testid="stChatMessageAvatarUser"] > * { display: none; }
 [data-testid="stPopoverBody"] [data-testid="stChatInput"] textarea { direction: rtl; text-align: right; }
@@ -642,8 +649,18 @@
   }
   [data-testid="stTabs"] [data-testid="stTab"] p { font-size: 0.8rem; white-space: normal; text-align: center; line-height: 1.2; }
   .wine-props { grid-template-columns: 1fr; }
-  .steps { grid-template-columns: 1fr; gap: 1.25rem; }
-  .numbers { flex-direction: column; }
+  /* The first three picks, and the rest behind "show all". */
+  .picks, .picks-rest { grid-template-columns: 1fr; }
+  .picks .pick:nth-child(n + 4) { display: none; }
+  .picks-more { display: block; margin-top: 1rem; direction: rtl; }
+  .picks-more summary {
+    padding: 0.7rem; text-align: center; cursor: pointer; list-style: none;
+    color: var(--wine-red); border: 1px solid var(--wine-red); border-radius: 2px;
+  }
+  .picks-more summary::-webkit-details-marker { display: none; }
+  .picks-more summary:focus-visible { outline: 3px solid var(--wine-red); outline-offset: 2px; }
+  .picks-more[open] summary { display: none; }
+  .numbers-items { flex-direction: column; justify-content: center; }
   /* Cards stacked one per row: natural height, no stretching. */
   .st-key-top3 [data-testid="stColumn"] > [data-testid="stVerticalBlock"],
   .st-key-similar_cards [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { height: auto; }
@@ -668,7 +685,7 @@
   [class*="st-key-dash_row_"] [data-testid="stColumn"] [data-testid="stLayoutWrapper"] { flex: none; }
   [class*="st-key-dash_row_"] [class*="st-key-chart_"], [class*="st-key-dash_row_"] [class*="st-key-card_"] { height: auto; }
   /* Decorative photos smaller on phones */
-  .tab-band { height: 64px; margin-bottom: 0.75rem; }
+  .tab-band { width: 100%; max-height: none; margin-bottom: 0.75rem; }
   .no-results { flex-direction: column; align-items: stretch; text-align: right; gap: 0.75rem; }
   .no-results-img { flex: none; width: 96px; height: 128px; align-self: center; order: -1; }   /* above the text */
   /* Karmi: 56px in the corner; the panel almost the full width of the screen. */

@@ -79,15 +79,15 @@ def test_static_images_are_small_webp_files_all_used_by_the_css():
             assert head[:4] == b"\x1a\x45\xdf\xa3", name
             continue
         assert head[:4] == b"RIFF" and head[8:12] == b"WEBP", name
-        assert path.stat().st_size <= 250 * 1024, name
+        assert path.stat().st_size <= (250 if name.startswith("hero-") else 150) * 1024, name
     config = tomllib.loads((REPO_ROOT / ".streamlit" / "config.toml").read_text())
     assert config["server"]["enableStaticServing"] is True
     css = (REPO_ROOT / "app" / "style.css").read_text()
     used = set(re.findall(r'url\("app/static/([^"]+)"\)', css))
     # Karmi's videos and their posters are named in the <video> tags, his picture in an <img>.
-    for module in ("karmi.py", "thinking.py", "landing.py"):
+    for module in ("karmi.py", "thinking.py", "landing.py", "streamlit_app.py"):
         source = (REPO_ROOT / "app" / module).read_text(encoding="utf-8")
-        used |= set(re.findall(r'(?:src|poster)="app/static/([^"]+)"', source))
+        used |= set(re.findall(r'(?:src|srcset|poster)="app/static/([^"]+)"', source))
     assert used == set(files)                  # no orphan files, no broken links
     assert "base64" not in css
 

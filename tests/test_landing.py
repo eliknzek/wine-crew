@@ -114,11 +114,15 @@ def test_picks_are_the_ten_best_value_wines(app):
     rows = _artifact("analyst/eda_summary.json")["row_count"]
     assert "נבחרי המרתף" in body and "10 היינות ששווים הכי הרבה" in body
     assert f"מכל {rows:,} היינות: קיבלו ציון גבוה בהרבה ממה שצפוי במחיר שלהם" in body
-    cards = body.split('<article class="pick">')[1:]
-    assert len(cards) == 10
+    assert body.count('<article class="pick">') == 17             # ten, and 4-10 again behind "show all"
+    grid, rest = body.split('<details class="picks-more">')
+    cards = grid.split('<article class="pick">')[1:]
+    assert len(cards) == 10 and "<summary>הצג את כל 10</summary>" in rest
+    assert [c.split("</article>")[0] for c in rest.split('<article class="pick">')[1:]] == \
+        [c.split("</article>")[0] for c in cards[3:]]
     for card, (_, wine) in zip(cards, wines.iterrows()):
         assert html.escape(wine["title"]) in card and ad.money(wine["price"]) in card
-        assert ad.score_text(wine["points"]) in card and ad.signed_html(wine["value_score"]) in card
+        assert ad.critics_score(wine["points"]) in card and ad.signed_html(wine["value_score"]) in card
     assert "סל" not in body and "₪" not in body and "<script" not in body
     assert "Donkey &amp; Goat" in body and "Donkey & Goat" not in body                # escaped
 
@@ -129,10 +133,15 @@ def test_picks_do_not_follow_the_filters(app):
     assert _body(app, 'class="picks"') == before
 
 
-def test_picks_scroll_sideways_without_script(app):
-    rule = re.search(r"\.picks \{([^}]*)\}", CSS)[1]
-    assert "overflow-x: auto" in rule and "scroll-snap-type: x" in rule
-    assert 'role="region"' in _body(app, 'class="picks"') and 'tabindex="0"' in _body(app, 'class="picks"')
+def test_picks_are_a_grid_and_nothing_scrolls_sideways():
+    assert "overflow-x: auto" not in CSS and "scroll-snap" not in CSS
+    assert re.search(r"\.picks, \.picks-rest \{[^}]*repeat\(5,", CSS)
+    assert re.search(r"max-width: 1100px\) \{ \.picks \{ grid-template-columns: repeat\(3", CSS)
+    assert re.search(r"max-width: 900px\) \{ \.picks \{ grid-template-columns: repeat\(2", CSS)
+    phone = CSS[CSS.index("@media (max-width: 640px) {"):]
+    phone = CSS[[m.start() for m in re.finditer(r"@media \(max-width: 640px\) \{", CSS)][-1]:]
+    assert ".picks .pick:nth-child(n + 4) { display: none; }" in phone and ".picks-more { display: block" in phone
+    assert ".picks-more { display: none; }" in CSS
 
 
 def test_three_steps(app):
@@ -147,7 +156,75 @@ def test_three_steps(app):
 
 def test_headings_share_one_look(app):
     for marker in ('class="picks"', 'class="steps"', 'class="invite"'):
-        assert '<h2 class="section-h">' in _body(app, marker) and "wine-divider" in _body(app, marker)
+        assert '<h2 class="section-h">' in _body(app, marker)
+        assert ("wine-divider" in _body(app, marker)) == (marker != 'class="invite"')   # a button follows it
+
+
+def test_karmi_button_looks_like_the_opening_button():
+    assert re.search(r"\.hero-cta, \.st-key-open_karmi button \{[^}]*background: var\(--wine-red\) !important", CSS)
+
+
+def test_title_and_sentence_are_balanced():
+    assert CSS.count("text-wrap: balance") == 2
+    assert re.search(r"\.st-key-hero \[data-testid=\"stHeading\"\] h1 \{[^}]*text-wrap: balance", CSS)
+    assert re.search(r"\.st-key-hero \.stMarkdown p \{[^}]*text-wrap: balance", CSS)
+
+
+def test_step_icons_and_the_drawn_arrows():
+    for step, icon in (("budget", "icon-budget"), ("score", "icon-check"), ("find", "icon-find")):
+        assert f'.step-icon-{step} {{ background-image: url("{{{{SVG:{icon}}}}}"); }}' in CSS
+    assert "▾" not in CSS and "▴" not in CSS                     # each would fetch a symbols font file
+
+
+def test_photos_are_lazy_described_and_used_once(app):
+    photos = {"steps-barrel.webp": "בקבוק יין אדום, כוס וענבים על חבית מול כרמים בשקיעה",
+              "pour-glass-whole.webp": "יין אדום נמזג לכוס", "grape-cluster-whole.webp": "אשכול ענבים על הגפן",
+              "numbers-wide.webp": ""}
+    page = " ".join(_bodies(app))
+    for name, alt in photos.items():
+        tags = [t for t in re.findall(r"<img[^>]*>", page) if name in t]
+        assert len(tags) == 1 and 'loading="lazy"' in tags[0] and f'alt="{alt}"' in tags[0], name
+    assert page.count('srcset="app/static/numbers-tall.webp"') == 1
+    names = [*photos, "numbers-tall.webp"]
+    assert not any(f"app/static/{n}" in CSS for n in names)       # not a CSS background as well
+
+
+def test_photo_sizes():
+    from PIL import Image
+
+    sizes = {"steps-barrel": (1100, 825), "numbers-wide": (1600, 400), "numbers-tall": (828, 624),
+             "pour-glass-whole": (1600, 686), "grape-cluster-whole": (1600, 938)}
+    for name, size in sizes.items():
+        path = REPO_ROOT / "app" / "static" / f"{name}.webp"
+        with Image.open(path) as image:
+            assert image.format == "WEBP" and image.size == size, name
+        assert path.stat().st_size <= 150 * 1024, name
+
+
+def test_numbers_strip_contrast_on_both_photos():
+    """White text under the shade, over the brightest pixel of each photo (as in the opening)."""
+    from PIL import Image
+
+    from tests.test_app_text import _css_value, _luminance, _overlay_on, contrast_ratio
+    rgb = tuple(int(v) for v in _css_value("hero-overlay-rgb").split(","))
+    alpha = float(_css_value("hero-overlay-min"))
+    for name in ("numbers-wide", "numbers-tall"):
+        image = Image.open(REPO_ROOT / "app" / "static" / f"{name}.webp").convert("RGB")
+        brightest = max((c for _, c in image.getcolors(image.width * image.height)), key=_luminance)
+        assert contrast_ratio("#FFFFFF", _overlay_on(brightest, rgb, alpha)) >= 4.5, name
+    assert re.search(r"\.numbers-items \{[^}]*background: var\(--hero-shade\)", CSS)
+    assert re.search(r"\.numbers \{[^}]*background: var\(--wine-red\)", CSS)       # until the photo loads
+
+
+def test_tools_link_script_is_there_once_and_the_link_works_without_it(app):
+    scripts = [b for b in _bodies(app) if "<script" in b]
+    assert len(scripts) == 1 and "wineToolsLink" in scripts[0] and 'a[href="#tools"]' in scripts[0]
+    assert "tab.click()" in scripts[0] and "scrollIntoView()" in scripts[0]      # smooth or not: style.css
+    assert '<a class="hero-cta" href="#tools">' in " ".join(_bodies(app))
+
+
+def test_the_users_circle_has_an_icon():
+    assert re.search(r'stChatMessageAvatarUser"\] \{\s*background: var\(--wine-cream\) url\("\{\{SVG:icon-user\}\}"\)', CSS)
 
 
 def test_karmi_section_and_lazy_picture(app):
@@ -176,7 +253,7 @@ def test_karmi_button_opens_the_panel_without_a_model_call_or_a_question(app, mo
 def test_numbers_strip_comes_from_the_artifacts(app):
     eda, metrics = _artifact("analyst/eda_summary.json"), _artifact("scientist/metrics.json")
     mae = metrics["models"][metrics["selected"]]["test"]["mae"]
-    body = re.sub(r"</?strong>", "", _body(app, 'class="numbers"'))
+    body = re.sub(r"<[^>]+>", "", _body(app, 'class="numbers"'))
     assert f"{eda['row_count']:,} יינות נבדקו" in body
     assert f"{eda['country_bias']['n_countries']} מדינות" in body
     assert f"המודל טועה בממוצע ב-{mae:.1f} נקודות בלבד" in body

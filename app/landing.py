@@ -17,6 +17,7 @@ PROMISE = "מצאנו את היינות שקיבלו ציון גבוה ממה ש
 CTA = "מצאו יין שווה"
 ANCHOR = "tools"
 PICKS = 10
+PHONE_PICKS = 3   # shown before "show all" on a phone (also in style.css)
 DIVIDER = '<div class="wine-divider" role="presentation"></div>'
 STEPS = [   # (icon class in style.css, title, sentence)
     ("budget", "בחרו תקציב", "כמה אתם רוצים להוציא על בקבוק"),
@@ -50,32 +51,55 @@ def hero_arrow() -> str:
     return f'<a class="hero-arrow" href="#{ANCHOR}" aria-label="גלילה אל הכלים"><span></span></a>'
 
 
+def tools_script() -> str:
+    """A click on a link to the tools also opens the first tab ("מצא יין שווה"), then scrolls (smoothly
+    or not, as style.css says). Streamlit has no way to do both from the server: a link does not reach
+    it, and a button does not scroll. Without this script, or if Streamlit's markup changes, the link
+    still scrolls to the tools. Registered once per page, whatever the number of reruns."""
+    return f"""<script>if (!window.wineToolsLink) {{ window.wineToolsLink = true;
+document.addEventListener('click', (event) => {{
+  const link = event.target.closest && event.target.closest('a[href="#{ANCHOR}"]');
+  const tools = document.getElementById('{ANCHOR}');
+  const tab = document.querySelector('[data-testid="stTabs"] [role="tab"]');
+  if (!link || !tools || !tab) return;
+  event.preventDefault();
+  tab.click();
+  requestAnimationFrame(() => requestAnimationFrame(() => tools.scrollIntoView()));
+}}); }}</script>"""
+
+
 def anchor() -> str:
     """Where the button and the arrow scroll to, right above the tabs."""
     return f'<div id="{ANCHOR}" class="tools-anchor"></div>'
 
 
-def section_head(label: str, title: str, subtitle: str = "") -> str:
+def section_head(label: str, title: str, subtitle: str = "", divider: bool = True) -> str:
     """One look for every section: a small label, a heading, an optional line, the ornament."""
     small = f'<div class="section-label">{html.escape(label)}</div>' if label else ""
     sub = f'<p class="section-sub">{html.escape(subtitle)}</p>' if subtitle else ""
-    return f'<div class="section-head">{small}<h2 class="section-h">{html.escape(title)}</h2>{sub}{DIVIDER}</div>'
+    return f'<div class="section-head">{small}<h2 class="section-h">{html.escape(title)}</h2>{sub}{DIVIDER if divider else ""}</div>'
+
+
+def _pick(wine) -> str:
+    return ('<article class="pick">'
+            f'<div class="wine-name">{html.escape(str(wine.title))}</div>'
+            f'<div class="wine-price">{ad.money(wine.price)}</div>'
+            f'<div class="pick-score">{html.escape(ad.critics_score(wine.points))}</div>'
+            f'<div class="pick-value">ציון שווי {ad.signed_html(wine.value_score)}</div></article>')
 
 
 def picks_html(wines: pd.DataFrame, numbers: dict[str, Any]) -> str:
-    """The wines with the highest value score in all the data, in a row that scrolls sideways
-    (scroll-snap, no script; focusable, so the arrow keys scroll it too)."""
+    """The wines with the highest value score in all the data, in a grid (nothing scrolls sideways).
+    A phone shows the first three and a "show all" (<details>, no script) with the rest, which are
+    therefore written twice; style.css shows each one once."""
     everyone = f"מכל {numbers['row_count']:,} היינות: " if "row_count" in numbers else ""
     head = section_head("נבחרי המרתף", f"{len(wines)} היינות ששווים הכי הרבה",
                         f"{everyone}קיבלו ציון גבוה בהרבה ממה שצפוי במחיר שלהם")
-    cards = "".join(
-        '<article class="pick">'
-        f'<div class="wine-name">{html.escape(str(w.title))}</div>'
-        f'<div class="wine-price">{ad.money(w.price)}</div>'
-        f'<div class="pick-score">{html.escape(ad.score_text(w.points))}</div>'
-        f'<div class="pick-value">ציון שווי {ad.signed_html(w.value_score)}</div></article>'
-        for w in wines.itertuples())
-    return f'{head}<div class="picks" role="region" aria-label="נבחרי המרתף" tabindex="0">{cards}</div>'
+    cards = [_pick(w) for w in wines.itertuples()]
+    more = (f'<details class="picks-more"><summary>הצג את כל {len(cards)}</summary>'
+            f'<div class="picks-rest">{"".join(cards[PHONE_PICKS:])}</div></details>'
+            if len(cards) > PHONE_PICKS else "")
+    return f'{head}<div class="picks">{"".join(cards)}</div>{more}'
 
 
 def steps_html() -> str:
@@ -83,14 +107,17 @@ def steps_html() -> str:
         f'<li class="step"><span class="step-icon step-icon-{icon}" aria-hidden="true"></span>'
         f'<div class="step-title">{i}. {html.escape(title)}</div><p>{html.escape(text)}</p></li>'
         for i, (icon, title, text) in enumerate(STEPS, start=1))
-    return f'{section_head("איך זה עובד", "שלושה צעדים ליין שווה")}<ol class="steps">{items}</ol>'
+    return (f'{section_head("איך זה עובד", "שלושה צעדים ליין שווה")}<div class="steps-row">'
+            '<img class="steps-img" src="app/static/steps-barrel.webp" width="1100" height="825" loading="lazy" '
+            'alt="בקבוק יין אדום, כוס וענבים על חבית מול כרמים בשקיעה">'
+            f'<ol class="steps">{items}</ol></div>')
 
 
 def karmi_html() -> str:
     """The picture and the text; the button under them is a Streamlit button."""
     return ('<div class="invite"><img class="invite-img" src="app/static/karmi-toast.webp" width="160" height="160" '
             'loading="lazy" alt="כרמי מרים כוס יין">'
-            f'{section_head("", KARMI_TITLE, KARMI_TEXT)}</div>')
+            f'{section_head("", KARMI_TITLE, KARMI_TEXT, divider=False)}</div>')
 
 
 def numbers_html(numbers: dict[str, Any]) -> str:
@@ -106,4 +133,9 @@ def numbers_html(numbers: dict[str, Any]) -> str:
         return ""
     cells = "".join(f'<div class="number">{before}<strong>{value}</strong> {after}</div>'
                     for before, value, after in items)
-    return f'<div class="numbers">{cells}</div>'
+    # A picture, not a CSS background: only an <img> can be lazy. Decorative, so no alt text. The
+    # strip is wine red until it loads, and the shade over it is the opening's.
+    photo = ('<picture><source media="(max-width: 640px)" srcset="app/static/numbers-tall.webp">'
+             '<img class="numbers-img" src="app/static/numbers-wide.webp" width="1600" height="400" loading="lazy" alt="">'
+             '</picture>')
+    return f'<div class="numbers">{photo}<div class="numbers-items">{cells}</div></div>'

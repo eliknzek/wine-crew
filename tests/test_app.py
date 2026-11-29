@@ -344,7 +344,7 @@ def test_similar_wines_after_prediction(app):
     for card, wine in zip(cards, expected.itertuples()):
         text = " ".join(m.value for m in card.markdown)
         assert html.escape(wine.title) in text and ad.money(wine.price) in text
-        assert ad.score_text(wine.points) in text and ad.signed(wine.value_score) in text
+        assert ad.critics_score(wine.points) in text and ad.signed(wine.value_score) in text
     assert not any("title" in d.value.columns for d in tab.dataframe)     # cards, not a table
 
 
@@ -363,7 +363,7 @@ def test_wine_card_after_selecting_a_row(app):
     for label, value in ad.wine_props(first):                      # every property, label and value
         assert f"<dt>{label}</dt><dd>{html.escape(value)}</dd>" in header
     assert 'class="wine-price">' + ad.money(first["price"]) in header
-    assert html.escape(ad.score_text(first["points"])) in header and ad.signed(first["value_score"]) in header
+    assert html.escape(ad.critics_score(first["points"])) in header and ad.signed(first["value_score"]) in header
     assert f"ציון צפוי: {first['predicted']:.1f}" in header
     assert any(ad.value_sentence(first["value_score"]) in t for t in text)
     # The signed number next to the value sentence is isolated, in the card and in the example
@@ -411,7 +411,7 @@ def test_top3_cards_match_the_first_table_rows(app):
         text = " ".join(m.value for m in card.markdown)
         assert html.escape(wine.title) in text
         assert ad.money(wine.price) in text and 'class="wine-price"' in text
-        assert ad.score_text(wine.points) in text and ad.signed(wine.value_score) in text
+        assert ad.critics_score(wine.points) in text and ad.signed(wine.value_score) in text
 
 
 def _pair_with_two_wines():
@@ -469,7 +469,7 @@ def test_photo_strips_only_in_two_tabs(app):
         if band is None:
             assert bands == [], label
         else:
-            assert len(bands) == 1 and band in bands[0] and 'role="img"' in bands[0], label
+            assert len(bands) == 1 and band in bands[0] and 'loading="lazy"' in bands[0] and 'alt="' in bands[0], label
 
 
 def test_no_results_state(app):
@@ -646,13 +646,14 @@ def test_status_tile_has_its_icon_container(app):
 
 
 def test_filters_sit_in_one_bar(app):
-    """Budget, country, variety and the "סינון נוסף" popover share one row inside one card."""
+    """Budget, country, color, variety and the "סינון נוסף" popover share one row inside one card."""
     bar = _keyed(app, "מצא יין שווה", "card_filters")
     assert bar is not None
     row = next(c for c in bar.children.values() if getattr(c, "type", None) == "flex_container")
     columns = list(row.children.values())
-    assert len(columns) == 4
+    assert len(columns) == 5
     assert [w.key for w in columns[0].get("number_input")] == ["value_price_max"]
     assert [w.key for w in columns[1].get("multiselect")] == ["value_countries"]
-    assert [w.key for w in columns[2].get("multiselect")] == ["value_varieties"]
+    assert [w.key for w in columns[2].get("selectbox")] == ["value_color"]
+    assert [w.key for w in columns[3].get("multiselect")] == ["value_varieties"]
     assert _keyed(app, "מצא יין שווה", "value_more") is not None

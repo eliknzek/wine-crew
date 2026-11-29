@@ -34,6 +34,7 @@ def _clear_caches() -> None:
 reload_if_changed(SRC / "wine_crew", clear_caches=_clear_caches)   # also app/charts.py
 
 from wine_crew import app_data as ad  # noqa: E402
+from wine_crew import wine_colors  # noqa: E402
 import thinking  # noqa: E402  (app/thinking.py: the waiting indicator)
 from wine_crew.config import load_config, resolve_path  # noqa: E402
 
@@ -99,13 +100,16 @@ TAB_INTRO = {
 FOOTER = ('<footer class="wine-footer">אלי ומתנאל · פרויקט קורס · '
           '<a href="https://github.com/eliknzek/wine-crew" target="_blank" rel="noopener">'
           'github.com/eliknzek/wine-crew</a> · נבנה עם CrewAI ו-Streamlit</footer>')
+COLOR_HELP = ("בנתונים אין צבע, ולכן הוא נקבע לפי הזן. מבעבעים, יינות מחוזקים וזנים בלי צבע ברור מופיעים רק ב\"הכל\".")
 TITLE_HELP = "שמות ארוכים מקוצרים בטבלה. השם המלא בכרטיס היין (בחרו שורה) ובקובץ ה-CSV."
 # Decorative photo strips at the top of two tabs (no text on them; images in app/static/, set in
 # style.css). Only "בדוק יין" and "מה למדנו": the first tab is right under the hero, and the
 # technical tab does not need decoration.
 BANDS = {
-    "predict": '<div class="tab-band band-check" role="img" aria-label="יין אדום נמזג לכוס"></div>',
-    "learned": '<div class="tab-band band-learned" role="img" aria-label="אשכול ענבים על הגפן"></div>',
+    "predict": '<img class="tab-band band-check" src="app/static/pour-glass-whole.webp" width="1600" height="686" '
+               'loading="lazy" alt="יין אדום נמזג לכוס">',
+    "learned": '<img class="tab-band band-learned" src="app/static/grape-cluster-whole.webp" width="1600" height="938" '
+               'loading="lazy" alt="אשכול ענבים על הגפן">',
 }
 NO_RESULTS = ('<div class="no-results"><div class="no-results-text">'
               '<div class="no-results-title">לא נמצאו יינות</div>'
@@ -209,8 +213,8 @@ def wine_cards(wines: pd.DataFrame, key_prefix: str) -> None:
         with col, st.container(border=True, key=f"{key_prefix}_{i}"):
             st.markdown(f'<span class="wine-name">{html.escape(wine.title)}</span>', unsafe_allow_html=True)
             st.markdown(f'<span class="wine-price">{ad.money(wine.price)}</span>', unsafe_allow_html=True)
-            st.markdown(f"{ad.score_text(wine.points)} · ציון שווי {ad.signed_html(wine.value_score)}",
-                        unsafe_allow_html=True)
+            st.markdown(ad.critics_score(wine.points))
+            st.markdown(f"ציון שווי {ad.signed_html(wine.value_score)}", unsafe_allow_html=True)
 
 
 @st.cache_data(max_entries=1024, show_spinner=False)
@@ -228,7 +232,7 @@ def wine_card_html(wine) -> str:
     """The product-style header of the wine card: big name, two-column properties, highlight row."""
     return (f'<div class="wine-card-title">{html.escape(wine["title"])}</div>{wine_props_html(wine)}'
             f'<div class="wine-highlight"><span class="wine-price">{ad.money(wine["price"])}</span>'
-            f'<span>ציון המבקרים: <strong>{html.escape(ad.score_text(wine["points"]))}</strong></span>'
+            f'<span><strong>{html.escape(ad.critics_score(wine["points"]))}</strong></span>'
             f'<span>ציון צפוי: {wine["predicted"]:.1f}</span>'
             f'<span>ציון שווי <strong>{ad.signed_html(wine["value_score"])}</strong></span></div>')
 
@@ -250,8 +254,8 @@ def mobile_cards_html(wines: pd.DataFrame) -> str:
             '<details class="m-wine"><summary>'
             f'<span class="wine-name">{html.escape(wine["title"])}</span>'
             f'<span class="wine-price">{ad.money(wine["price"])}</span>'
-            f'<span class="m-wine-score">{html.escape(ad.score_text(wine["points"]))} · '
-            f'ציון שווי {ad.signed_html(wine["value_score"])}</span>'
+            f'<span class="m-wine-score">{html.escape(ad.critics_score(wine["points"]))}</span>'
+            f'<span>ציון שווי {ad.signed_html(wine["value_score"])}</span>'
             '<span class="m-wine-hint">פרטי היין</span></summary>'
             f'<div class="m-wine-body">{wine_props_html(wine)}<p>ציון צפוי: {wine["predicted"]:.1f}</p>'
             f"<p>{value}</p><p>{html.escape(rank.replace('**', ''))}</p></div></details>")
@@ -297,6 +301,12 @@ loading.empty()
 numbers = ad.landing_numbers(data["eda_summary"], metrics)
 
 
+@st.cache_data(max_entries=6, show_spinner=False)
+def _of_color(fingerprint: tuple, color: str, _ranking: pd.DataFrame):  # noqa: ARG001
+    """Which wines are of a color, by variety (wine_colors), as a list of booleans."""
+    return wine_colors.color_mask(_ranking, color).to_numpy()
+
+
 @st.cache_data(max_entries=2, show_spinner=False)
 def _picks(fingerprint: tuple, _ranking: pd.DataFrame) -> pd.DataFrame:  # noqa: ARG001
     return ad.filter_ranking(_ranking, top=landing.PICKS)
@@ -321,6 +331,7 @@ with st.container(key="sec_karmi"):
 if landing.numbers_html(numbers):
     with st.container(key="sec_numbers"):
         st.html(landing.numbers_html(numbers))
+st.html(landing.tools_script(), unsafe_allow_javascript=True)
 st.html(landing.anchor())
 
 value_tab, predict_tab, learned_tab, how_tab = st.tabs(TABS)
@@ -333,11 +344,11 @@ with value_tab:
     else:
         lo, hi = ad.price_range(data["contract"])
         countries = ad.sort_countries(ranking["country"].dropna().unique().tolist())
-        varieties = sorted(ranking["variety"].dropna().unique().tolist())
-        # One filter bar in a card: budget (narrow), country, variety, and "סינון נוסף" as a popover
+        # One filter bar in a card: budget (narrow), country, color, variety, and "סינון נוסף" as a popover
         # (it opens over the page instead of pushing it down). Same keys, defaults and filtering.
         with st.container(border=True, key="card_filters"):
-            c_budget, c_country, c_variety, c_more = st.columns([1, 2, 2, 1], vertical_alignment="bottom")
+            c_budget, c_country, c_color, c_variety, c_more = st.columns([1.1, 1.8, 0.9, 1.8, 1],
+                                                                         vertical_alignment="bottom")
             # Empty = no maximum price (the same wines as the former default, the highest price).
             price_max = c_budget.number_input("תקציב ($)", lo, hi, None, step=1.0, key="value_price_max",
                                               placeholder="ללא הגבלה",
@@ -345,6 +356,13 @@ with value_tab:
             chosen_countries = c_country.multiselect("מדינה", countries, key="value_countries",
                                                      format_func=ad.country_label, placeholder="כל המדינות",
                                                      help="אפשר לבחור כמה מדינות.")
+            color = c_color.selectbox("צבע", ["all", *wine_colors.COLORS], key="value_color",
+                                      format_func=lambda c: wine_colors.COLOR_HE.get(c, "הכל"), help=COLOR_HELP)
+            pool = ranking if color == "all" else ranking[_of_color(ranking_fp, color, ranking)]
+            varieties = sorted(pool["variety"].dropna().unique().tolist())   # only those of the color
+            if "value_varieties" in st.session_state:    # a variety chosen before of another color
+                st.session_state["value_varieties"] = [v for v in st.session_state["value_varieties"]
+                                                       if v in set(varieties)]
             chosen_varieties = c_variety.multiselect("זן", varieties, key="value_varieties",
                                                      placeholder="כל הזנים", help="אפשר לבחור כמה זנים.")
             with c_more.popover("סינון נוסף", width="stretch", key="value_more"):
@@ -352,7 +370,7 @@ with value_tab:
                 # A number field, not a slider: Streamlit's slider cannot fill right to left
                 # without breaking dragging. Same key, range, default and step as before.
                 top = int(st.number_input("מספר יינות", 10, 200, 50, step=10, key="value_top"))
-        result = ad.filter_ranking(ranking, chosen_countries, chosen_varieties, price_min, price_max, top)
+        result = ad.filter_ranking(pool, chosen_countries, chosen_varieties, price_min, price_max, top)
         st.markdown("ציון שווי = ציון המבקרים פחות הציון שהמודל צפה ליין כזה (מחיר, מקור, זן ובציר).",
                     help=ad.GLOSSARY["out-of-fold"])
         if metrics is not None:
