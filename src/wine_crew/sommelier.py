@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import difflib
 import json
-import math
 import os
 import re
 import unicodedata
@@ -26,6 +25,7 @@ from typing import Any, Callable
 import pandas as pd
 
 from wine_crew import app_data as ad
+from wine_crew import number_check
 
 # --------------------------------------------------------------------------- limits and fixed texts
 
@@ -75,47 +75,14 @@ RETRY_NOTE = ("התשובה הקודמת לא הוצגה, כי המספרים ה
 
 # --------------------------------------------------------------------------- the number check
 
-# Like eda_tools._NUMBER, but a comma counts only as a thousands separator, so the comma after
-# "$35, ..." in a sentence is not part of the number.
-_NUMBER = re.compile(r"(?<![\d.])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
-_LIST_MARKER = re.compile(r"^\s*(?:#{1,6}\s*)?\d+[.)]\s", re.MULTILINE)
-
-
 def numbers_in(obj: Any) -> list[float]:
-    """Every number in obj, including numbers inside strings ("$4-$10", "2010 Syrah")."""
-    out: list[float] = []
-    if isinstance(obj, bool) or obj is None:
-        return out
-    if isinstance(obj, (int, float)):
-        if not (isinstance(obj, float) and math.isnan(obj)):
-            out.append(float(obj))
-    elif isinstance(obj, str):
-        out.extend(float(m.replace(",", "")) for m in _NUMBER.findall(obj))
-    elif isinstance(obj, dict):
-        for k, v in obj.items():
-            out.extend(numbers_in(k))
-            out.extend(numbers_in(v))
-    elif isinstance(obj, (list, tuple)):
-        out.append(float(len(obj)))          # "I found 5 wines" counts a returned list
-        for v in obj:
-            out.extend(numbers_in(v))
-    return out
+    """Every number in obj, and the length of each list ("I found 5 wines" counts a returned list)."""
+    return number_check.numbers_in(obj, count_lists=True)
 
 
 def answer_number_violations(text: str, allowed: list[float]) -> list[str]:
-    """Numbers in text that are not a rounding of an allowed value (the rule of
-    eda_tools.insight_number_violations): a number written with d decimals matches v when it is
-    within half a unit of the d-th decimal (88.6 matches 88.56). List markers ("1. ") are skipped."""
-    values = sorted(set(allowed))
-    body = _LIST_MARKER.sub("", text)
-    violations: list[str] = []
-    for token in _NUMBER.findall(body):
-        number = float(token.replace(",", ""))
-        decimals = len(token.split(".")[1]) if "." in token else 0
-        tolerance = 0.5 * 10 ** (-decimals) + 1e-9
-        if not any(abs(v - number) <= tolerance for v in values):
-            violations.append(token)
-    return list(dict.fromkeys(violations))
+    """Numbers in text that are not a rounding of an allowed value (the check the crews use too)."""
+    return number_check.number_violations(text, allowed)
 
 
 def allowed_numbers(messages: list[dict[str, Any]]) -> list[float]:
@@ -840,10 +807,10 @@ class DemoClient:
             return None
         if "budget" not in answers:
             return "ask_choice", {"field": "budget"}
-        budget = _NUMBER.findall(answers["budget"][1] or "")
+        budget = number_check.number_tokens(answers["budget"][1] or "")
         if not budget:
             return None
-        return "find_value_wines", {"max_price": float(budget[0].replace(",", "")), "limit": 3,
+        return "find_value_wines", {"max_price": number_check.to_number(budget[0]), "limit": 3,
                                     "countries": [variety[0]["country"]], "varieties": [variety[1].strip()]}
 
     @staticmethod
