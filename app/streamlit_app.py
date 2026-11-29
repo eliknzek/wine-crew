@@ -320,19 +320,20 @@ with st.container(key="hero"):
     st.markdown(landing.hero_sentence(numbers))
     st.html(landing.hero_cta())
     st.html(landing.hero_arrow())
+with st.container(key="sec_how"):
+    st.html(landing.steps_html())
 if ranking is not None and len(ranking):
     with st.container(key="sec_picks"):
         st.html(landing.picks_html(_picks(ranking_fp, ranking), numbers))
-with st.container(key="sec_steps"):
-    st.html(landing.steps_html())
-with st.container(key="sec_karmi"):
-    st.html(landing.karmi_html())
-    st.button(landing.KARMI_BUTTON, key="open_karmi", on_click=karmi.open_chat)
 if landing.numbers_html(numbers):
     with st.container(key="sec_numbers"):
         st.html(landing.numbers_html(numbers))
+with st.container(key="sec_karmi"):
+    st.html(landing.karmi_html())
+    st.button(landing.KARMI_BUTTON, key="open_karmi", on_click=karmi.open_chat)
 st.html(landing.tools_script(), unsafe_allow_javascript=True)
-st.html(landing.anchor())
+with st.container(key="sec_tools"):
+    st.html(landing.tools_head())
 
 value_tab, predict_tab, learned_tab, how_tab = st.tabs(TABS)
 

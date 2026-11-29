@@ -59,20 +59,30 @@ def test_hero_texts_come_from_the_artifacts(app):
         "מצאנו את היינות שקיבלו ציון גבוה ממה שהמחיר שלהם מבטיח.")
 
 
-def test_button_and_arrow_lead_to_the_tools(app):
+def test_the_button_leads_to_the_tools_and_the_arrow_to_the_next_section(app):
     assert '<a class="hero-cta" href="#tools">מצאו יין שווה</a>' in _bodies(app)
-    assert 'href="#tools"' in _body(app, "hero-arrow") and "aria-label" in _body(app, "hero-arrow")
+    assert 'href="#how"' in _body(app, "hero-arrow") and "aria-label" in _body(app, "hero-arrow")
     assert sum('id="tools"' in b for b in _bodies(app)) == 1
 
 
 def test_sections_are_in_order_and_the_anchor_is_right_above_the_tabs(app):
-    marks = ["hero-label", 'class="picks"', 'class="steps"', 'class="invite"', 'class="numbers"', 'id="tools"']
+    ids = ["how", "picks", "numbers", "karmi", "tools"]
     bodies = _bodies(app)
-    positions = [next(i for i, b in enumerate(bodies) if m in b) for m in marks]
+    positions = [next(i for i, b in enumerate(bodies) if m in b) for m in ["hero-label", *(f'id="{x}"' for x in ids)]]
     assert positions == sorted(positions)
+    heads = re.findall(r'<div class="section-head" id="(\w+)"><div class="section-label">([^<]+)</div>'
+                       r'<h2 class="section-h">([^<]+)</h2>(?:<p class="section-sub">[^<]+</p>)?<div class="wine-divider"',
+                       " ".join(bodies))
+    assert [h[0] for h in heads] == ids                           # every section opens the same way, once
+    assert dict((i, (label, title)) for i, label, title in heads) == {
+        "how": ("איך זה עובד", "שלושה צעדים ליין שווה"), "picks": ("נבחרי המרתף", "10 היינות ששווים הכי הרבה"),
+        "numbers": ("במספרים", "על מה זה מבוסס"), "karmi": ("שאלו את כרמי", "רוצים עזרה בבחירה?"),
+        "tools": ("הכלים", "חפשו בעצמכם")}
+    assert " ".join(bodies).count(' id="') == len(ids)
     children = [c for c in app.main.children.values()]
-    anchor = next(i for i, c in enumerate(children) if 'id="tools"' in getattr(getattr(c, "proto", None), "body", ""))
-    assert len(children[anchor + 1].get("tab")) == 4
+    tools = next(i for i, c in enumerate(children) if any('id="tools"' in h.proto.body for h in (c.get("html") if getattr(c, "children", None) else [])))
+    assert len(children[tools + 1].get("tab")) == 4
+    assert CSS.count("padding-top: var(--section-gap)") == 1 and "--section-gap: 3rem" in CSS
 
 
 def test_hero_fills_the_screen_and_is_never_cut():
@@ -155,9 +165,23 @@ def test_three_steps(app):
 
 
 def test_headings_share_one_look(app):
-    for marker in ('class="picks"', 'class="steps"', 'class="invite"'):
-        assert '<h2 class="section-h">' in _body(app, marker)
-        assert ("wine-divider" in _body(app, marker)) == (marker != 'class="invite"')   # a button follows it
+    for marker in ('class="picks"', 'class="steps"', 'class="numbers"', 'class="invite"', 'id="tools"'):
+        assert '<h2 class="section-h">' in _body(app, marker) and "wine-divider" in _body(app, marker)
+    invite = _body(app, 'class="invite"')                        # no line between the text and the button
+    assert invite.index("section-sub") < invite.index("wine-divider") < invite.index("invite-img")
+
+
+def test_changing_tabs_does_not_shorten_the_page():
+    assert re.search(r'\[data-testid="stTabs"\] \[role="tabpanel"\] \{ min-height: calc\(100vh - 60px\); '
+                     r"min-height: calc\(100svh - 60px\); \}", CSS)
+    band = re.search(r"\.tab-band \{([^}]*)\}", CSS)[1]
+    assert "aspect-ratio: var(--ratio)" in band and "width: min(100%, calc(320px * var(--ratio)))" in band
+    from PIL import Image
+
+    for band, name in (("check", "pour-glass-whole"), ("learned", "grape-cluster-whole")):
+        w, h = re.search(rf"\.band-{band} \{{ --ratio: (\d+) / (\d+); \}}", CSS).groups()
+        with Image.open(REPO_ROOT / "app" / "static" / f"{name}.webp") as image:
+            assert image.size == (int(w), int(h))
 
 
 def test_karmi_button_looks_like_the_opening_button():
@@ -229,7 +253,8 @@ def test_the_users_circle_has_an_icon():
 
 def test_karmi_section_and_lazy_picture(app):
     body = _body(app, 'class="invite"')
-    assert "יש שאלה על יין?" in body and "כרמי, היינן שלנו, יעזור לכם לבחור" in body
+    assert "רוצים עזרה בבחירה?" in body
+    assert "כרמי, היינן שלנו, יענה על כל שאלה על יין. או חפשו בעצמכם למטה." in body
     assert 'loading="lazy"' in body and "karmi-loop.webm" not in body
     assert app.button(key="open_karmi").label == "לשוחח עם כרמי"
 
@@ -257,7 +282,7 @@ def test_numbers_strip_comes_from_the_artifacts(app):
     assert f"{eda['row_count']:,} יינות נבדקו" in body
     assert f"{eda['country_bias']['n_countries']} מדינות" in body
     assert f"המודל טועה בממוצע ב-{mae:.1f} נקודות בלבד" in body
-    assert len(number_tokens(body)) == 3
+    assert len(number_tokens(body)) == 3   # the heading adds none
 
 
 def test_numbers_follow_changed_artifacts(tmp_path, monkeypatch):

@@ -55,7 +55,7 @@
 /* ---- Page frame ------------------------------------------------------------------------ */
 /* Content column: at most 1200px wide, centered, with inner padding on both sides. Everything
    (tabs, cards, tables, footer line) lives inside it; only the hero background is wider. */
-:root { --page-max: 1200px; --page-pad: 2rem; }
+:root { --page-max: 1200px; --page-pad: 2rem; --section-gap: 4rem; }
 [data-testid="stMainBlockContainer"] {
   max-width: var(--page-max); margin-inline: auto;
   padding-top: 0; padding-left: var(--page-pad); padding-right: var(--page-pad);
@@ -132,8 +132,10 @@
 [data-testid="stHeaderActionElements"] { display: none; }   /* no link (anchor) icon next to headings */
 
 /* ---- Sections between the opening and the tools (app/landing.py) ------------------------- */
-[class*="st-key-sec_"] { padding: 2.75rem 0 0.5rem; }
-.section-head { text-align: center; direction: rtl; }
+/* The same space above every section (the tools included). The heading is the anchor: it lands
+   below Streamlit Cloud's top bar. */
+[class*="st-key-sec_"] { padding-top: var(--section-gap); }
+.section-head { text-align: center; direction: rtl; scroll-margin-top: 3.75rem; }
 .section-label { color: var(--wine-red); font-size: 0.95rem; font-weight: 500; letter-spacing: 0.06em; }
 .section-h {
   font-family: var(--heading-font); font-weight: 700; color: var(--wine-red); text-align: center;
@@ -177,7 +179,6 @@
 }
 .number { font-size: 1.1rem; }
 .number strong { font-family: var(--heading-font); font-size: 1.7rem; font-weight: 700; }
-.tools-anchor { scroll-margin-top: 1rem; height: 1px; }
 
 /* ---- Ornamental divider ---------------------------------------------------------------- */
 .wine-divider {
@@ -304,9 +305,16 @@
 /* ---- Photo strips at the top of a tab (decorative, no text on them) --------------------- */
 /* The whole glass (21:9) and the whole cluster (about 16:9.4), up to 320px high and centered. */
 .tab-band {
-  display: block; width: auto; max-width: 100%; height: auto; max-height: 320px;
+  /* An explicit width and ratio keep the place before the (lazy) photo arrives. */
+  display: block; width: min(100%, calc(320px * var(--ratio))); height: auto; aspect-ratio: var(--ratio);
   margin: 0.25rem auto 1rem; border-radius: 4px; border-bottom: 2px solid var(--wine-gold);
 }
+
+.band-check { --ratio: 1600 / 686; }
+.band-learned { --ratio: 1600 / 938; }
+/* A short tab is at least as high as the screen below the tab bar (59px), so the page does not get
+   shorter when tabs change and the bar does not move on the screen. */
+[data-testid="stTabs"] [role="tabpanel"] { min-height: calc(100vh - 60px); min-height: calc(100svh - 60px); }
 
 /* ---- No results: short text beside a portrait photo ------------------------------------ */
 .no-results {
@@ -672,7 +680,7 @@
   :root { --page-pad: 1rem; }
   .st-key-hero { padding: 3.5rem var(--page-pad) 5rem; }
   .st-key-hero .stMarkdown p { font-size: 1.05rem; line-height: 1.5; }
-  [class*="st-key-sec_"] { padding-top: 2rem; }
+  :root { --section-gap: 3rem; }
   [data-testid="stMetricValue"] { font-size: 1.4rem; }
   /* KPI tiles: 2 per row (Streamlit would stack every column on its own row). */
   [class*="st-key-kpis_"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: 0.75rem; }
@@ -685,7 +693,7 @@
   [class*="st-key-dash_row_"] [data-testid="stColumn"] [data-testid="stLayoutWrapper"] { flex: none; }
   [class*="st-key-dash_row_"] [class*="st-key-chart_"], [class*="st-key-dash_row_"] [class*="st-key-card_"] { height: auto; }
   /* Decorative photos smaller on phones */
-  .tab-band { width: 100%; max-height: none; margin-bottom: 0.75rem; }
+  .tab-band { width: 100%; margin-bottom: 0.75rem; }
   .no-results { flex-direction: column; align-items: stretch; text-align: right; gap: 0.75rem; }
   .no-results-img { flex: none; width: 96px; height: 128px; align-self: center; order: -1; }   /* above the text */
   /* Karmi: 56px in the corner; the panel almost the full width of the screen. */
