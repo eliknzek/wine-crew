@@ -337,7 +337,7 @@ def test_panel_without_a_key_shows_the_message_and_the_rest_works(app):
     assert som.TITLE in head and som.DISCLOSURE in head and som.DEMO_LABEL not in head
     assert not any('class="karmi-invite"' in h.proto.body for h in app.get("html"))  # opened: no more ring
     app.button(key="predict").click().run()                                 # the site still works
-    assert any(m.label == "ניקוד צפוי" for m in app.metric)
+    assert any(m.label == "ציון צפוי" for m in app.metric)
 
 
 def test_demo_mode_shows_its_label_and_answers_a_sample(app, monkeypatch):
@@ -376,10 +376,10 @@ def test_css_turns_every_karmi_animation_off_for_reduced_motion():
     start = css.index("@media (prefers-reduced-motion: reduce)")
     block = css[start:css.index("\n}\n", start)]
     assert ".st-key-karmi" in block and "animation: none" in block
-    for part in (".karmi-think-face", ".karmi-think-dots i", ".karmi-think-rotate span"):
+    for part in (".karmi-think-dots i", ".karmi-think-rotate span"):
         assert part in block[:block.index("animation: none")]
     assert ".karmi-think-rotate span:first-child { opacity: 1; }" in block
-    for name in ("karmi-float", "karmi-ring", "karmi-blink", "karmi-tilt", "karmi-line"):
+    for name in ("karmi-float", "karmi-ring", "karmi-blink", "karmi-line"):
         assert f"@keyframes {name}" in css
 
 
@@ -412,6 +412,18 @@ def test_display_isolates_latin_names_and_signed_numbers_only_for_display():
 # --------------------------------------------------------------------------- Karmi's video
 
 VIDEO = REPO_ROOT / "app" / "static" / "karmi-loop.webm"
+
+
+def test_thinking_video_is_a_small_silent_vp9_webm_with_a_still_for_reduced_motion():
+    data = (REPO_ROOT / "app" / "static" / "karmi-think.webm").read_bytes()
+    assert data[:4] == b"\x1a\x45\xdf\xa3" and b"webm" in data[:64] and b"V_VP9" in data
+    assert not any(codec in data for codec in (b"A_OPUS", b"A_VORBIS", b"A_AAC"))   # no audio track
+    assert len(data) <= 60 * 1024
+    source = (REPO_ROOT / "app" / "thinking.py").read_text(encoding="utf-8")
+    assert 'src="app/static/karmi-think.webm"' in source and 'poster="app/static/karmi-face.webp"' in source
+    for attribute in ("autoplay", "muted", "loop", "playsinline", 'media="(prefers-reduced-motion: no-preference)"',
+                      'class="karmi-video"'):          # .karmi-video is hidden under reduced motion (below)
+        assert attribute in source
 
 
 def test_karmi_video_is_a_small_silent_vp9_webm_used_by_the_panel():
@@ -629,7 +641,7 @@ def test_css_animates_only_the_buttons_drawing_never_the_panel():
             continue
         parts = [p.strip() for p in selector.split(",")]
         assert not any(p in (".st-key-karmi",) or "stPopoverBody" in p or "karmi_panel" in p for p in parts), selector
-        assert all(p.endswith(("::before", "::after")) or "karmi-think" in p for p in parts), selector
+        assert all(p.endswith(("::before", "::after")) or "karmi-think" in p or p.endswith(".hero-arrow span") for p in parts), selector
     stop = re.search(r"\.st-key-karmi:has\(\.karmi-open\) button::before,\s*"
                      r"\.st-key-karmi:has\(\.karmi-open\) button::after\s*\{([^}]*)\}", css)
     assert stop and "animation: none" in stop.group(1)
@@ -661,8 +673,10 @@ def test_prompt_keeps_color_requests_away_from_variety_buttons():
 @pytest.mark.parametrize("term, key", [
     ("ציון שווי", "ציון שווי"), ("ציון השווי", "ציון שווי"), ("value score", "ציון שווי"),
     ("value_score", "ציון שווי"), ("Value-Score?", "ציון שווי"), ("MAE", "MAE"),
-    ("שגיאה ממוצעת", "MAE"), ("השגיאה הממוצעת", "MAE"), ("ניקוד צפוי", "ניקוד צפוי"),
-    ("הניקוד הצפוי", "ניקוד צפוי"), ("חציון", "חציון"), ("median", "חציון"),
+    ("שגיאה ממוצעת", "MAE"), ("השגיאה הממוצעת", "MAE"), ("ציון צפוי", "ציון צפוי"),
+    ("הציון הצפוי", "ציון צפוי"), ("ניקוד צפוי", "ציון צפוי"), ("הניקוד הצפוי", "ציון צפוי"),
+    ("ציון המבקרים", "ציון המבקרים"), ("ניקוד", "ציון המבקרים"), ("הניקוד", "ציון המבקרים"),
+    ("מה זה ניקוד?", "ציון המבקרים"), ("points", "ציון המבקרים"), ("ציון", "ציון המבקרים"), ("חציון", "חציון"), ("median", "חציון"),
     ("out-of-fold", "out-of-fold"), ("out of fold", "out-of-fold"),
 ])
 @needs_artifacts
@@ -672,19 +686,19 @@ def test_every_form_of_a_term_returns_its_explanation(tools, term, key):
 
 
 @needs_artifacts
-@pytest.mark.parametrize("word", [label for _, label in ad.SCORE_SCALE] + ["דרגות הניקוד", "סולם"])
+@pytest.mark.parametrize("word", [label for _, label in ad.SCORE_SCALE] + ["דרגות הציון", "דרגות הניקוד", "סולם"])
 def test_score_words_return_the_rating_scale(tools, word):
     result = tools.call("explain_term", {"term": word})
-    assert result["term"] == "דרגות הניקוד"
+    assert result["term"] == "דרגות הציון"
     assert [(r["from_points"], r["label"]) for r in result["scale"]] == list(ad.SCORE_SCALE)
 
 
 @needs_artifacts
 def test_unknown_term_offers_the_available_terms_instead_of_no_explanation(tools):
     result = tools.call("explain_term", {"term": "בננה"})
-    assert "error" not in result and result["available_terms"] == [*ad.GLOSSARY, "דרגות הניקוד"]
+    assert "error" not in result and result["available_terms"] == [*ad.GLOSSARY, "דרגות הציון"]
     spec = next(t for t in som.Tools.SPECS if t["function"]["name"] == "explain_term")
-    assert spec["function"]["parameters"]["properties"]["term"]["enum"] == [*ad.GLOSSARY, "דרגות הניקוד"]
+    assert spec["function"]["parameters"]["properties"]["term"]["enum"] == [*ad.GLOSSARY, "דרגות הציון"]
     assert "available_terms" in som.SYSTEM_PROMPT
 
 

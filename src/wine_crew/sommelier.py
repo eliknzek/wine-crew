@@ -50,17 +50,17 @@ ERROR = "כרמי לא הצליח לענות כרגע. נסו שוב בעוד ר
 PLACEHOLDER = "שאלו את כרמי על יין…"
 SAMPLE_QUESTIONS = [
     "יין אדום מצרפת עד $30",
-    "כמה ניקוד יקבל Malbec מארגנטינה ב-$20?",
-    "אילו מדינות נותנות ניקוד גבוה במחיר נמוך?",
+    "איזה ציון צפוי ל-Malbec מארגנטינה ב-$20?",
+    "אילו מדינות נותנות ציון גבוה במחיר נמוך?",
     "מה זה ציון שווי?",
 ]
 
 SYSTEM_PROMPT = """אתה כרמי, היינן של האתר wine-crew. אתה עוזר מבוסס מודל שפה, לא אדם, ואתה מדבר בגוף ראשון, בעברית, בטון ידידותי, מקצועי וקצר. פנה אל המשתמשים בלשון רבים, כמו בשאר האתר ("אם תרצו", "שאלו", "בחרו"), ואף פעם לא בלשון יחיד ("תרצה", "תבחר").
 
 הכללים:
-1. אתה עונה רק על שאלות על יין ועל הנתונים באתר: ניקוד צפוי ליין, יינות ששווים את המחיר שלהם, יינות דומים, הממצאים מהנתונים והסבר מונחים.
-2. כל מספר בתשובה (ניקוד, מחיר, ציון שווי, אחוז, שנה, כמות) חייב להופיע בדיוק בתוצאה של כלי שקראת לו בשיחה הזו, או בשאלה של המשתמש. אל תחשב, אל תעגל אחרת, אל תעריך ואל תמציא מספרים. אם אין לך מספר מכלי, ענה בלי מספר או קרא לכלי.
-3. לפני שאתה עונה על שאלה עם נתונים, קרא לכלי המתאים. אל תענה מהידע הכללי שלך על מחירים או ניקוד.
+1. אתה עונה רק על שאלות על יין ועל הנתונים באתר: ציון צפוי ליין, יינות ששווים את המחיר שלהם, יינות דומים, הממצאים מהנתונים והסבר מונחים.
+2. כל מספר בתשובה (ציון המבקרים, ציון צפוי, מחיר, ציון שווי, אחוז, שנה, כמות) חייב להופיע בדיוק בתוצאה של כלי שקראת לו בשיחה הזו, או בשאלה של המשתמש. אל תחשב, אל תעגל אחרת, אל תעריך ואל תמציא מספרים. אם אין לך מספר מכלי, ענה בלי מספר או קרא לכלי.
+3. לפני שאתה עונה על שאלה עם נתונים, קרא לכלי המתאים. אל תענה מהידע הכללי שלך על מחירים או ציונים.
 4. אם כלי מחזיר שגיאה (למשל זן או מדינה שלא מוכרים), אמור זאת והצע את האפשרויות שהכלי החזיר. אל תנחש. אם explain_term מחזיר available_terms, הצע את המונחים האלה ואל תכתוב שאין הסבר.
 5. בנתונים אין עמודת צבע. כשמבקשים צבע (אדום, לבן או רוזה), בחר זנים מתאימים, כתוב באילו זנים חיפשת, והוסף את השורה "בנתונים אין צבע מפורש, אז בחרתי לפי הזן." בלי להמציא סיווג אחר. כשמבקשים יין אדום, העבר exclude_rose=true לכלי.
 6. שאלה שאינה על יין או על האתר: ענה במשפט אחד מנומס שאתה עוזר רק בשאלות על יין ועל הנתונים באתר.
@@ -68,6 +68,7 @@ SYSTEM_PROMPT = """אתה כרמי, היינן של האתר wine-crew. אתה �
 8. שמות יינות, זנים ומחוזות כתוב כמו שהכלי החזיר (באנגלית). שמות מדינות אפשר בעברית.
 9. האתר מציג את היינות (find_value_wines, similar_wines) ואת החיזוי (predict_score) ככרטיסים, ישר מתוצאת הכלי. כתוב משפט פתיחה קצר, ואם רוצים גם משפט סיום בפסקה נפרדת (הכרטיסים יוצגו ביניהם), בלי רשימת יינות ובלי לחזור על הפרטים שבכרטיסים.
 10. קרא ל-ask_choice רק כשחסר פרט שבלעדיו אי אפשר לחפש: בלי תקציב, או בלי מדינה ובלי זן ובלי צבע. אז אל תשאל בטקסט: קרא ל-ask_choice וכתוב שאלה קצרה אחת, והאתר יציג כפתורי בחירה. כשהמשתמש ביקש צבע (אדום, לבן או רוזה), אל תשאל על זן: בחר את הזנים בעצמך לפי כלל 5 וחפש מיד.
+11. לציון של יין קרא "ציון המבקרים" (מה שהמבקרים נתנו) או "ציון צפוי" (מה שהמודל צופה), גם כשהמשתמש משתמש במילה אחרת.
 """
 
 RETRY_NOTE = ("התשובה הקודמת לא הוצגה, כי המספרים האלה לא הופיעו בתוצאות הכלים או בשאלה: {numbers}. "
@@ -172,15 +173,17 @@ def _wine(row) -> dict[str, Any]:
     }
 
 
-SCALE_TERM = "דרגות הניקוד"
+SCALE_TERM = "דרגות הציון"
 # Other ways to name each glossary term (Hebrew and English); compared after _norm_term.
 TERM_ALIASES = {
     "ציון שווי": ["ציון שווי", "value score", "value_score", "value", "שווי"],
-    "ניקוד צפוי": ["ניקוד צפוי", "predicted points", "predicted", "prediction", "תחזית", "חיזוי"],
+    # "ניקוד" is the former word for a score: people still use it, so it stays a synonym.
+    "ציון המבקרים": ["ציון המבקרים", "ציון מבקרים", "ציון", "ניקוד", "points", "score"],
+    "ציון צפוי": ["ציון צפוי", "ניקוד צפוי", "predicted points", "predicted score", "predicted", "prediction", "תחזית", "חיזוי"],
     "חציון": ["חציון", "median"],
     "out-of-fold": ["out of fold", "out-of-fold", "oof"],
     "MAE": ["mae", "mean absolute error", "שגיאה ממוצעת", "שגיאה"],
-    SCALE_TERM: ["דרגות ניקוד", "דרגות", "דרגה", "סולם", "סולם ניקוד", "scale", "rating scale",
+    SCALE_TERM: ["דרגות ציון", "סולם ציון", "דרגות ניקוד", "דרגות", "דרגה", "סולם", "סולם ניקוד", "scale", "rating scale",
                  *[label for _, label in ad.SCORE_SCALE]],
 }
 
@@ -222,8 +225,8 @@ class Tools:
     SPECS = [
         {"type": "function", "function": {
             "name": "predict_score",
-            "description": "הניקוד שהמודל צופה ליין לפי מדינה, זן, מחיר, ואם ידוע גם מחוז, אזור ובציר. "
-                           "מחזיר ניקוד צפוי, דרגה, והטווח שבו היה הניקוד האמיתי ב-8 מתוך 10 יינות דומים.",
+            "description": "הציון שהמודל צופה ליין לפי מדינה, זן, מחיר, ואם ידוע גם מחוז, אזור ובציר. "
+                           "מחזיר ציון צפוי, דרגה, והטווח שבו היה ציון המבקרים ב-8 מתוך 10 יינות דומים.",
             "parameters": {"type": "object", "properties": {
                 "country": {"type": "string", "description": "שם המדינה באנגלית כמו בנתונים (France, US) או בעברית"},
                 "variety": {"type": "string", "description": "הזן באנגלית כמו בנתונים (Malbec, Pinot Noir)"},
@@ -234,7 +237,7 @@ class Tools:
             }, "required": ["country", "variety", "price"]}}},
         {"type": "function", "function": {
             "name": "find_value_wines",
-            "description": "יינות ששווים את המחיר שלהם: הניקוד הגבוה ביותר ביחס לניקוד שצפוי להם, "
+            "description": "יינות ששווים את המחיר שלהם: הציון הגבוה ביותר ביחס לציון שצפוי להם, "
                            "לפי תקציב ואם רוצים גם מדינות וזנים. ממוין לפי ציון שווי.",
             "parameters": {"type": "object", "properties": {
                 "max_price": {"type": "number", "description": "המחיר המרבי לבקבוק בדולרים"},
@@ -258,7 +261,7 @@ class Tools:
             "description": "הממצאים מניתוח הנתונים (insights.md ו-eda_summary.json).",
             "parameters": {"type": "object", "properties": {
                 "topic": {"type": "string", "enum": ["overview", "price", "value", "bias", "recommendations"],
-                          "description": "overview: מדדים כלליים; price: מאיזה מחיר העלייה בניקוד מאטה; "
+                          "description": "overview: מדדים כלליים; price: מאיזה מחיר העלייה בציון המבקרים מאטה; "
                                          "value: מדינות וזנים שווים; bias: הטיות בנתונים; recommendations: המלצות"},
             }, "required": ["topic"]}}},
         {"type": "function", "function": {
@@ -274,7 +277,7 @@ class Tools:
             "name": "explain_term",
             "description": "הסבר של מונח באתר. term הוא אחד מהמונחים שבמילון.",
             "parameters": {"type": "object", "properties": {
-                "term": {"type": "string", "enum": [*ad.GLOSSARY, "דרגות הניקוד"]}}, "required": ["term"]}}},
+                "term": {"type": "string", "enum": [*ad.GLOSSARY, "דרגות הציון"]}}, "required": ["term"]}}},
     ]
 
     def names(self) -> list[str]:
@@ -369,7 +372,7 @@ class Tools:
                         "varieties": varieties, "exclude_rose": bool(exclude_rose)},
             "matching_wines": int(len(matching)),
             "wines": [_wine(r) for _, r in matching.head(limit).iterrows()],
-            "note": "ציון שווי = הניקוד בפועל פחות הניקוד הצפוי ליין כזה במחיר הזה.",
+            "note": "ציון שווי = ציון המבקרים פחות הציון הצפוי ליין כזה במחיר הזה.",
         }
 
     def similar_wines(self, country, variety, price, exclude_rose=False) -> dict[str, Any]:
@@ -394,9 +397,9 @@ class Tools:
         if topic == "overview" and eda is not None:
             out["kpis"] = [{"label": t["label"], "value": t["value"]} for t in ad.learned_kpis(eda)]
         if topic in index and sections is not None:
-            out["text"] = ad.localize_countries(sections[index[topic]])
+            out["text"] = ad.localize_countries(ad.display_terms(sections[index[topic]]))
         elif topic == "overview" and self.data.insights:
-            out["text"] = ad.localize_countries(self.data.insights)
+            out["text"] = ad.localize_countries(ad.display_terms(self.data.insights))
         if eda is not None and topic == "price":
             bands = eda["price_bands"]
             out["plateau_from_price"] = bands["plateau_from_price"]
@@ -820,7 +823,7 @@ class DemoClient:
         if name == "predict_score":
             inputs = result["inputs"]
             country = ad.COUNTRY_HE.get(inputs["country"], inputs["country"])
-            return f"זה הניקוד שהמודל צופה ל-{inputs['variety']} מ{country} ב-${inputs['price']:g}."
+            return f"זה הציון שהמודל צופה ל-{inputs['variety']} מ{country} ב-${inputs['price']:g}."
         if name in WINE_TOOLS:
             return f"מצאתי {result['matching_wines']:,} יינות מתאימים. אלה השווים ביותר:"
         if name == "ask_choice":
@@ -828,7 +831,7 @@ class DemoClient:
                     "country": "מאיזו מדינה?"}[result["field"]]
         if name == "get_findings":
             names = ", ".join(ad.COUNTRY_HE.get(r["name"], r["name"]) for r in result.get("value_countries", []))
-            return f"לפי הממצאים, המדינות שנותנות ניקוד גבוה במחיר נמוך הן: {names}."
+            return f"לפי הממצאים, המדינות שנותנות ציון גבוה במחיר נמוך הן: {names}."
         if name == "explain_term":
             return f"{result['term']}: {result['explanation']}"
         return FALLBACK

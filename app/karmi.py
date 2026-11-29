@@ -125,6 +125,10 @@ def _bubble(role: str, text: str, blocks: list | None = None, index: int = -1, a
             item: dict | None = None) -> None:
     """A message. With cards or choices, in this order: the opening, the color note (if any), the
     cards / buttons, then the closing."""
+    if role == "assistant":   # display only: the site's words for a score, whatever the model wrote
+        text = ad.display_terms(text)
+        item = {**(item or {}), **{k: ad.display_terms(item[k]) for k in ("intro", "note", "outro")
+                                   if item and item.get(k)}}
     with st.chat_message(role, avatar=str(FACE) if role == "assistant" else None):
         if not blocks:
             _markdown(text)
@@ -220,6 +224,12 @@ def _panel(load_data: Callable[[], som.Data], fingerprint: tuple, llm: dict, env
         model=model, temperature=float(llm.get("temperature", 0)),
         cache=first_answer_cache(fingerprint, model))
     st.rerun()   # show the answer in place of the indicator (the popover stays open)
+
+
+def open_chat() -> None:
+    """A button callback: open the panel (the popover's state is in st.session_state). It only
+    shows the panel: no model call, and nothing is counted toward the question limit."""
+    st.session_state["karmi_chat"] = True
 
 
 def render(load_data: Callable[[], som.Data], fingerprint: tuple, llm: dict, env_file: Path) -> None:

@@ -1,0 +1,331 @@
+"""The full-screen opening and the sections above the tools, their numbers (all from the artifacts),
+and the site's words for a score ("ציון המבקרים", "ציון צפוי"; never "ניקוד")."""
+
+import html
+import json
+import re
+import sys
+
+import pytest
+from google.protobuf import text_format
+from streamlit.testing.v1 import AppTest
+
+from tests.test_app import _artifacts_copy
+from wine_crew import app_data as ad
+from wine_crew import sommelier as som
+from wine_crew.config import REPO_ROOT, load_config, resolve_path
+from wine_crew.number_check import number_tokens
+
+APP = str(REPO_ROOT / "app" / "streamlit_app.py")
+CONFIG = load_config()
+pytestmark = pytest.mark.skipif(not resolve_path(CONFIG, "value_ranking").exists(), reason="artifacts not present")
+CSS = re.sub(r"/\*.*?\*/", "", (REPO_ROOT / "app" / "style.css").read_text(encoding="utf-8"), flags=re.S)
+OLD_WORD = "ניקוד"
+ARTIFACT_TEXTS = ["analyst/insights.md", "scientist/model_card.md", "scientist/evaluation_report.md"]
+
+
+@pytest.fixture
+def app(monkeypatch):
+    for name in ("OPENAI_API_KEY", som.DEMO_ENV, "WINE_CREW_SOMMELIER_DEMO_DELAY"):
+        monkeypatch.delenv(name, raising=False)
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    return at
+
+
+def _bodies(app):
+    return [h.proto.body for h in app.get("html") if "<style" not in h.proto.body]
+
+
+def _body(app, marker):
+    return next((b for b in _bodies(app) if marker in b), None)
+
+
+def _artifact(name):
+    return json.loads((REPO_ROOT / "artifacts" / name).read_text(encoding="utf-8"))
+
+
+# --------------------------------------------------------------------------- the opening
+
+def test_hero_texts_come_from_the_artifacts(app):
+    eda = _artifact("analyst/eda_summary.json")
+    assert _body(app, "hero-label") == (
+        f'<div class="hero-label">מבוסס על {eda["row_count"]:,} ביקורות של מבקרי יין</div>')
+    assert app.title[0].value == "יין מצוין, במחיר שלא מצפים לו"
+    low, high = int(eda["points"]["min"]), int(eda["points"]["max"])
+    assert app.markdown[0].value == (
+        f"מבקרי WineEnthusiast נותנים ליינות ציון בין {low} ל-{high}. "
+        "מצאנו את היינות שקיבלו ציון גבוה ממה שהמחיר שלהם מבטיח.")
+
+
+def test_button_and_arrow_lead_to_the_tools(app):
+    assert '<a class="hero-cta" href="#tools">מצאו יין שווה</a>' in _bodies(app)
+    assert 'href="#tools"' in _body(app, "hero-arrow") and "aria-label" in _body(app, "hero-arrow")
+    assert sum('id="tools"' in b for b in _bodies(app)) == 1
+
+
+def test_sections_are_in_order_and_the_anchor_is_right_above_the_tabs(app):
+    marks = ["hero-label", 'class="picks"', 'class="steps"', 'class="invite"', 'class="numbers"', 'id="tools"']
+    bodies = _bodies(app)
+    positions = [next(i for i, b in enumerate(bodies) if m in b) for m in marks]
+    assert positions == sorted(positions)
+    children = [c for c in app.main.children.values()]
+    anchor = next(i for i, c in enumerate(children) if 'id="tools"' in getattr(getattr(c, "proto", None), "body", ""))
+    assert len(children[anchor + 1].get("tab")) == 4
+
+
+def test_hero_fills_the_screen_and_is_never_cut():
+    hero = re.search(r"\.st-key-hero \{([^}]*)\}", CSS)[1]
+    assert "min-height: 100vh; min-height: 100svh;" in hero and not re.search(r"(?<!-)height: 100", hero)
+    assert "var(--hero-photo)" in hero
+    assert re.search(r"@media \(max-width: 640px\), \(max-aspect-ratio: 3/4\) \{\s*:root \{ --hero-photo: "
+                     r'url\("app/static/hero-cellar-tall\.webp"\)', CSS)
+    assert re.search(r'\[data-testid="stHeader"\] \{ background: transparent; pointer-events: none; \}', CSS)
+
+
+def test_hero_photos():
+    from PIL import Image
+
+    for name, size in (("hero-cellar-wide.webp", (1920, 1075)), ("hero-cellar-tall.webp", (828, 1442))):
+        path = REPO_ROOT / "app" / "static" / name
+        with Image.open(path) as image:
+            assert image.format == "WEBP" and image.size == size
+        assert path.stat().st_size <= 250 * 1024
+
+
+def test_the_loading_screen_uses_the_same_photo():
+    rule = re.search(r"\.karmi-think-load \{([^}]*)\}", CSS)[1]
+    assert "position: fixed; inset: 0" in rule and "var(--hero-photo)" in rule
+
+
+def test_arrow_and_smooth_scrolling_only_without_reduced_motion():
+    start = CSS.index("@media (prefers-reduced-motion: no-preference)")
+    block = CSS[start:CSS.index("\n}\n", start)]
+    assert "hero-nudge" in block and "scroll-behavior: smooth" in block
+    assert CSS.count("scroll-behavior") == 1 and CSS.count("animation: hero-nudge") == 1
+
+
+# --------------------------------------------------------------------------- the sections
+
+def test_picks_are_the_ten_best_value_wines(app):
+    wines = ad.filter_ranking(ad.load_ranking(CONFIG), top=10)
+    body = _body(app, 'class="picks"')
+    rows = _artifact("analyst/eda_summary.json")["row_count"]
+    assert "נבחרי המרתף" in body and "10 היינות ששווים הכי הרבה" in body
+    assert f"מכל {rows:,} היינות: קיבלו ציון גבוה בהרבה ממה שצפוי במחיר שלהם" in body
+    cards = body.split('<article class="pick">')[1:]
+    assert len(cards) == 10
+    for card, (_, wine) in zip(cards, wines.iterrows()):
+        assert html.escape(wine["title"]) in card and ad.money(wine["price"]) in card
+        assert ad.score_text(wine["points"]) in card and ad.signed_html(wine["value_score"]) in card
+    assert "סל" not in body and "₪" not in body and "<script" not in body
+    assert "Donkey &amp; Goat" in body and "Donkey & Goat" not in body                # escaped
+
+
+def test_picks_do_not_follow_the_filters(app):
+    before = _body(app, 'class="picks"')
+    app.multiselect(key="value_countries").select("Italy").run()
+    assert _body(app, 'class="picks"') == before
+
+
+def test_picks_scroll_sideways_without_script(app):
+    rule = re.search(r"\.picks \{([^}]*)\}", CSS)[1]
+    assert "overflow-x: auto" in rule and "scroll-snap-type: x" in rule
+    assert 'role="region"' in _body(app, 'class="picks"') and 'tabindex="0"' in _body(app, 'class="picks"')
+
+
+def test_three_steps(app):
+    body = _body(app, 'class="steps"')
+    assert "שלושה צעדים ליין שווה" in body and '<div class="section-label">איך זה עובד</div>' in body
+    for i, (title, text) in enumerate([("בחרו תקציב", "כמה אתם רוצים להוציא על בקבוק"),
+                                       ("ראו את הציון הצפוי", "איזה ציון יין כזה מקבל בדרך כלל במחיר הזה"),
+                                       ("גלו את המציאות", "היינות שקיבלו יותר ממה שצפוי")], start=1):
+        assert f"{i}. {title}" in body and text in body
+    assert body.count('class="step"') == 3
+
+
+def test_headings_share_one_look(app):
+    for marker in ('class="picks"', 'class="steps"', 'class="invite"'):
+        assert '<h2 class="section-h">' in _body(app, marker) and "wine-divider" in _body(app, marker)
+
+
+def test_karmi_section_and_lazy_picture(app):
+    body = _body(app, 'class="invite"')
+    assert "יש שאלה על יין?" in body and "כרמי, היינן שלנו, יעזור לכם לבחור" in body
+    assert 'loading="lazy"' in body and "karmi-loop.webm" not in body
+    assert app.button(key="open_karmi").label == "לשוחח עם כרמי"
+
+
+def test_karmi_button_opens_the_panel_without_a_model_call_or_a_question(app, monkeypatch):
+    monkeypatch.setenv(som.DEMO_ENV, "1")
+    calls = []
+    monkeypatch.setattr(sys.modules["karmi"].som, "handle_question", lambda *a, **k: calls.append(1))
+    monkeypatch.setattr(sys.modules["karmi"].som, "make_client", lambda *a, **k: calls.append(1))
+    assert not _body(app, "karmi-open")
+    app.button(key="open_karmi").click().run()
+    assert not app.exception, app.exception
+    assert _body(app, "karmi-open") and _body(app, "karmi-head")
+    state = app.session_state["karmi_state"]
+    assert not calls and state["count"] == 0 and state["shown"] == []
+    assert som.remaining(state) == som.MAX_USER_MESSAGES
+
+
+# --------------------------------------------------------------------------- the numbers
+
+def test_numbers_strip_comes_from_the_artifacts(app):
+    eda, metrics = _artifact("analyst/eda_summary.json"), _artifact("scientist/metrics.json")
+    mae = metrics["models"][metrics["selected"]]["test"]["mae"]
+    body = re.sub(r"</?strong>", "", _body(app, 'class="numbers"'))
+    assert f"{eda['row_count']:,} יינות נבדקו" in body
+    assert f"{eda['country_bias']['n_countries']} מדינות" in body
+    assert f"המודל טועה בממוצע ב-{mae:.1f} נקודות בלבד" in body
+    assert len(number_tokens(body)) == 3
+
+
+def test_numbers_follow_changed_artifacts(tmp_path, monkeypatch):
+    at = _artifacts_copy(tmp_path, monkeypatch)
+    eda_file = tmp_path / "artifacts" / "analyst" / "eda_summary.json"
+    eda = json.loads(eda_file.read_text(encoding="utf-8"))
+    eda.update(row_count=4321, points={**eda["points"], "min": 71.0, "max": 93.0},
+               country_bias={**eda["country_bias"], "n_countries": 7})
+    eda_file.write_text(json.dumps(eda), encoding="utf-8")
+    metrics_file = tmp_path / "artifacts" / "scientist" / "metrics.json"
+    metrics = json.loads(metrics_file.read_text(encoding="utf-8"))
+    metrics["models"][metrics["selected"]]["test"]["mae"] = 3.456
+    metrics_file.write_text(json.dumps(metrics), encoding="utf-8")
+    at.run()
+    assert not at.exception, at.exception
+    assert "מבוסס על 4,321 ביקורות" in _body(at, "hero-label")
+    assert "ציון בין 71 ל-93." in at.markdown[0].value
+    assert "מכל 4,321 היינות" in _body(at, 'class="picks"')
+    strip = re.sub(r"</?strong>", "", _body(at, 'class="numbers"'))
+    assert "4,321 יינות נבדקו" in strip and "7 מדינות" in strip and "ב-3.5 נקודות בלבד" in strip
+    tile = next(m for m in at.metric if m.label == "ציון מבקרים חציוני")
+    assert "מ-71 עד 93" in tile.proto.help
+
+
+def test_missing_eda_shows_no_numbers_instead_of_made_up_ones(tmp_path, monkeypatch):
+    at = _artifacts_copy(tmp_path, monkeypatch, drop=["analyst/eda_summary.json"])
+    assert _body(at, "hero-label") is None
+    assert at.markdown[0].value == "מצאנו את היינות שקיבלו ציון גבוה ממה שהמחיר שלהם מבטיח."
+    assert "מכל" not in _body(at, 'class="picks"')
+    strip = re.sub(r"</?strong>", "", _body(at, 'class="numbers"'))
+    assert "יינות נבדקו" not in strip and "מדינות" not in strip and "נקודות בלבד" in strip
+
+
+def test_landing_numbers_with_nothing():
+    assert ad.landing_numbers(None, None) == {} == ad.landing_numbers({}, {})
+
+
+def test_no_number_is_written_in_the_landing_code():
+    source = (REPO_ROOT / "app" / "landing.py").read_text(encoding="utf-8")
+    assert not re.search(r"111,?537|129,?971|\b42\b|1\.6895|1\.7\b|\b80\b|\b100\b", source)
+
+
+# --------------------------------------------------------------------------- the words
+
+def _walk(node):
+    yield node
+    for child in getattr(node, "children", {}).values():
+        yield from _walk(child)
+
+
+def _visible(app):
+    """Every text the browser gets: the protos (labels, html, help, options, chart specs, block
+    labels) and the values of the tables. Without the stylesheet."""
+    for root in (app.main, app.sidebar):
+        for node in _walk(root):
+            proto = getattr(node, "proto", None)
+            if proto is not None:
+                text = text_format.MessageToString(proto, as_utf8=True)
+                if "<style" not in text:
+                    yield text
+            if getattr(node, "type", "") == "arrow_data_frame":
+                yield " ".join([*map(str, node.value.columns), *node.value.astype(str).to_numpy().ravel()])
+
+
+def _with_old_word(app):
+    escaped = OLD_WORD.encode("unicode_escape").decode()
+    return [t[max(0, t.find(OLD_WORD) - 60):t.find(OLD_WORD) + 60] for t in _visible(app)
+            if OLD_WORD in t or escaped in t or escaped.replace("\\", "\\\\") in t]
+
+
+def test_the_old_word_is_nowhere_on_the_page(app):
+    app.session_state["value_table"] = {"selection": {"rows": [0], "columns": [], "cells": []}}
+    app.button(key="predict").click().run()
+    assert not app.exception, app.exception
+    assert any("ציון המבקרים" in t for t in _visible(app))            # the walk does see the texts
+    assert _with_old_word(app) == []
+
+
+@pytest.mark.parametrize("sample", range(len(som.SAMPLE_QUESTIONS)))
+def test_the_old_word_is_nowhere_in_karmis_panel(app, monkeypatch, sample):
+    monkeypatch.setenv(som.DEMO_ENV, "1")
+    app.session_state["karmi_chat"] = True
+    app.run()
+    app.button(key=f"karmi_sample_{sample}").click().run()
+    assert not app.exception, app.exception
+    assert _with_old_word(app) == []
+
+
+def test_karmis_answer_is_shown_in_the_sites_words_but_the_users_message_is_not_changed(app, monkeypatch):
+    monkeypatch.setenv(som.DEMO_ENV, "1")
+    state = som.new_state()
+    state["shown"] = [som.entry("user", "מה הניקוד?"), som.entry("assistant", "הניקוד הצפוי הוא גבוה.")]
+    app.session_state["karmi_state"] = state
+    app.session_state["karmi_chat"] = True
+    app.run()
+    texts = [m.value for m in app.markdown]
+    assert any("הציון הצפוי הוא גבוה." in t for t in texts) and any("מה הניקוד?" in t for t in texts)
+    assert state["shown"][1]["text"] == "הניקוד הצפוי הוא גבוה."       # only the display changes
+
+
+def test_prompt_and_tools_use_the_new_words():
+    assert OLD_WORD not in som.SYSTEM_PROMPT + json.dumps(som.Tools.SPECS, ensure_ascii=False)
+    assert OLD_WORD not in " ".join(som.SAMPLE_QUESTIONS) + json.dumps(ad.GLOSSARY, ensure_ascii=False)
+    assert "ציון המבקרים" in som.SYSTEM_PROMPT and "ציון צפוי" in som.SYSTEM_PROMPT
+    assert any(OLD_WORD in a for aliases in som.TERM_ALIASES.values() for a in aliases)   # still understood
+
+
+def test_findings_reach_karmi_in_the_sites_words():
+    data = ad.load_all(CONFIG)
+    tools = som.Tools(som.Data(model=None, metrics=data["metrics"], ranking=None, band=None,
+                               eda=data["eda_summary"], insights=data["insights"], contract=data["contract"]))
+    for topic in ("overview", "price", "value", "bias", "recommendations"):
+        assert OLD_WORD not in json.dumps(tools.call("get_findings", {"topic": topic}), ensure_ascii=False), topic
+
+
+@pytest.mark.parametrize("name", ARTIFACT_TEXTS)
+def test_display_terms_replaces_every_use_and_changes_no_number(name):
+    text = (REPO_ROOT / "artifacts" / name).read_text(encoding="utf-8")
+    shown = ad.display_terms(text)
+    assert OLD_WORD in text and OLD_WORD not in shown
+    assert number_tokens(shown) == number_tokens(text)
+    assert len(shown.splitlines()) == len(text.splitlines())
+
+
+@pytest.mark.parametrize("before, after", [
+    ("העלייה בניקוד מאטה", "העלייה בציון המבקרים מאטה"),
+    ("רק 0.74 נקודות ניקוד.", "רק 0.74 נקודות."),
+    ("נותנים ניקוד גבוה במחיר נמוך", "נותנים ציון גבוה במחיר נמוך"),
+    ("שהניקוד החציוני שלהם הוא 88", "שציון המבקרים החציוני שלהם הוא 88"),
+    ("ניקוד חציוני 90", "ציון מבקרים חציוני 90"),
+    ("מנבא את ניקוד WineEnthusiast של יין על סמך", "מנבא את הציון שמבקרי WineEnthusiast נותנים ליין על סמך"),
+    ("ניקוד בפועל פחות הניקוד שחזה v2", "ציון המבקרים פחות הציון שחזה v2"),
+    ("הניקוד ניתן ע\"י טועמים", "ציון המבקרים ניתן ע\"י טועמים"),
+])
+def test_display_terms_wording(before, after):
+    assert ad.display_terms(before) == after
+
+
+def test_source_mentions_the_old_word_only_where_it_must():
+    """Synonyms, the replacement list and the file's own headings (which find the sections)."""
+    allowed = {"sommelier.py": r"TERM_ALIASES|synonym|\"ניקוד|\"דרגות|\"סולם|SCALE_TERM",
+               "app_data.py": r"^\s+\(\"|^# The artifacts|^\s+\"## "}
+    files = [*(REPO_ROOT / "app").glob("*.py"), REPO_ROOT / "app" / "style.css",
+             *(REPO_ROOT / "src" / "wine_crew" / n for n in allowed)]
+    for path in files:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if OLD_WORD in line:
+                assert re.search(allowed.get(path.name, r"$^"), line), (path.name, line)

@@ -64,7 +64,7 @@ def test_text_width_fits_the_longest_value():
 
 def test_csv_still_has_every_column(ranking):
     header = ad.ranking_csv(ranking.head(1)).decode("utf-8-sig").splitlines()[0]
-    assert all(name in header for name in ("מחוז", "בציר", "ניקוד צפוי", "ציון שווי"))
+    assert all(name in header for name in ("מחוז", "בציר", "ציון המבקרים", "ציון צפוי", "ציון שווי"))
 
 
 def test_karmi_does_not_cover_the_table():
@@ -87,7 +87,7 @@ def test_phone_list_is_the_first_ten_wines_with_their_details(app, ranking):
         body = card.split("</summary>")[1]
         for label, value in ad.wine_props(wine):
             assert f"<dt>{label}</dt><dd>{html.escape(value)}</dd>" in body
-        assert f"ניקוד צפוי: {wine['predicted']:.1f}" in body and ad.value_sentence(wine["value_score"]) in body
+        assert f"ציון צפוי: {wine['predicted']:.1f}" in body and ad.value_sentence(wine["value_score"]) in body
         pct, count = ad.variety_percentile(ranking, wine["variety"], wine["value_score"])
         assert html.escape(ad.variety_rank_sentence(pct, wine["variety"], count).replace("**", "")) in body
     assert "Donkey &amp; Goat" in chunks[0] and "Donkey & Goat" not in chunks[0]     # escaped
@@ -109,10 +109,20 @@ def test_changing_the_filter_starts_again_from_ten(app):
 
 
 def test_each_width_shows_one_view():
-    mobile = CSS[CSS.index("@media (max-width: 640px)"):]
-    assert re.search(r"\.st-key-value_desktop, \.st-key-value_details, \.st-key-top3 \{ display: none; \}", mobile)
-    assert ".st-key-value_mobile { display: flex; }" in mobile
-    assert ".st-key-value_mobile { display: none; }" in CSS[:CSS.index("@media (max-width: 640px)")]
+    start = CSS.index("@media (max-width: 1180px)")
+    cards = CSS[start:CSS.index("\n}\n", start)]
+    assert ".st-key-value_desktop, .st-key-value_details, .st-key-top3 { display: none; }" in cards
+    assert ".st-key-value_mobile { display: flex; }" in cards
+    assert ".st-key-value_mobile { display: none; }" in CSS[:start]
+    assert CSS.count(".st-key-value_mobile { display: flex; }") == 1        # one switch, at 1180px
+
+
+def test_table_columns_fit_the_narrowest_window_that_shows_the_table():
+    for country, variety in ((144, 214), (112, 112), (189, 214)):
+        title, chars = ad.title_layout(country, variety)
+        assert 300 <= title <= 370 and chars * 6.7 <= title
+        assert title + country + variety + 270 <= 1010
+    assert ad.title_layout(300, 300)[0] == 300                               # never narrower than this
 
 
 # --------------------------------------------------------------------------- budget and words
@@ -196,7 +206,7 @@ def test_prediction_indicator_is_sent_and_removed(app, monkeypatch):
     original = _thinking().predict_html
     monkeypatch.setattr(_thinking(), "predict_html", lambda: calls.append(1) or original())
     app.button(key="predict").click().run()
-    assert len(calls) == 1 and any(m.label == "ניקוד צפוי" for m in app.metric)
+    assert len(calls) == 1 and any(m.label == "ציון צפוי" for m in app.metric)
     assert not any("karmi-think" in h.proto.body for h in app.get("html") if "<style" not in h.proto.body)
 
 
@@ -238,4 +248,6 @@ def test_toolbar_is_minimal_and_github_is_not_hidden():
 
     config = tomllib.loads((REPO_ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
     assert config["client"]["toolbarMode"] == "minimal"
-    assert "stToolbarActions" not in CSS
+    for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", CSS):
+        if "stToolbarActions" in selector:                   # styled, never hidden
+            assert "display" not in body and "visibility" not in body

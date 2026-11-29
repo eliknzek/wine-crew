@@ -16,6 +16,7 @@ PACKAGE = "wine_crew"
 # and they keep a reference to the old wine_crew, so they are reloaded together with it.
 APP_MODULES = {"charts": Path(__file__).resolve().parent / "charts.py",
                "karmi": Path(__file__).resolve().parent / "karmi.py",
+               "landing": Path(__file__).resolve().parent / "landing.py",
                "thinking": Path(__file__).resolve().parent / "thinking.py"}
 # Kept on the sys module so it survives a reload of this module too.
 _STATE_ATTR = "_wine_crew_code_fingerprint"

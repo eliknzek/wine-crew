@@ -37,7 +37,7 @@ def test_app_loads_with_four_tabs(app):
     assert [t.label for t in app.tabs] == TABS
     assert any("passed" in s.value for s in app.success)
     assert len(app.dataframe) >= 3              # checks, model comparison, value wines
-    assert any("ניקוד חציוני" in m.value for m in app.markdown)   # insights.md rendered
+    assert any("ציון מבקרים חציוני" in m.value for m in app.markdown)   # insights.md rendered
 
 
 def test_overview_is_readable(app):
@@ -66,14 +66,14 @@ def test_prediction_form(app):
     app.selectbox(key="form_vintage").select(2010)
     app.button(key="predict").click().run()
     assert not app.exception, app.exception
-    metric = next(m for m in app.metric if m.label == "ניקוד צפוי")
+    metric = next(m for m in app.metric if m.label == "ציון צפוי")
     data = ad.load_all(CONFIG)
     expected = ad.predict_points(ad.load_model(CONFIG), data["metrics"], {
         "price": 40.0, "vintage": 2010, "country": "France", "province": "Bordeaux",
         "variety": "Bordeaux-style Red Blend", "region_1": ad.UNKNOWN})
     assert 80 <= expected <= 100
     assert metric.value == ad.score_text(expected)                      # "89: טוב מאוד"
-    assert metric.proto.help == ad.GLOSSARY["ניקוד צפוי"]
+    assert metric.proto.help == ad.GLOSSARY["ציון צפוי"]
     band = ad.residual_band(ad.load_ranking(CONFIG))                     # from value_ranking.csv
     assert any(m.value == ad.prediction_sentence(expected, band) for m in app.markdown)
     assert sum(ad.score_text(expected) in m.value for m in app.markdown) == 0   # the score is shown once, in the metric
@@ -117,7 +117,9 @@ def test_ranking_sort_survives_rtl(app):
     table = next(d for d in app.dataframe if "value_score" in d.value.columns).value
     assert table["value_score"].is_monotonic_decreasing
     expected = ad.filter_ranking(ad.load_ranking(CONFIG), top=50)
-    assert list(table["title"]) == [ad.short_title(t, 60) for t in expected["title"]]
+    widths = ad.text_width(expected["country"].map(ad.country_label)), ad.text_width(expected["variety"])
+    _, chars = ad.title_layout(*widths)
+    assert list(table["title"]) == [ad.short_title(t, chars) for t in expected["title"]]
 
 
 def test_text_columns_are_right_aligned(app):
@@ -153,7 +155,7 @@ def test_model_table_shows_zero_not_negative_zero(app):
 
 
 def test_title_is_hebrew_and_page_title_stays(app):
-    assert app.title[0].value == "ניקוד יינות ויינות ששווים את מחירם"   # no emoji: the glass is CSS
+    assert app.title[0].value == "יין מצוין, במחיר שלא מצפים לו"
     source = open(APP, encoding="utf-8").read()
     assert 'page_title="wine-crew"' in source
     css = (REPO_ROOT / "app" / "style.css").read_text(encoding="utf-8")       # RTL rules live in style.css
@@ -225,10 +227,10 @@ def test_every_former_item_is_still_shown(app):
     assert any(summary["raw_sha256"] in c.value for c in how.caption)
     # was "מודל"
     assert any("מודל" in d.value.columns and "CV MAE" in d.value.columns for d in how.dataframe)
-    assert any(m.value.strip() == data["model_card"].strip() for m in how.markdown)
+    assert any(m.value.strip() == ad.display_terms(data["model_card"]).strip() for m in how.markdown)
     assert any(e.label.startswith("דוח ההערכה המלא") for e in how.expander)
     # was "ניתוח"
-    assert any("ניקוד חציוני" in m.value for m in learned.markdown)
+    assert any("ציון מבקרים חציוני" in m.value for m in learned.markdown)
     # The 7 EDA charts: each has an interactive version (by_country feeds two: the value scatter and
     # the share bars), except missing_values, which has no data in the artifacts and stays a PNG.
     assert len(ad.chart_paths(CONFIG)) == 7
@@ -252,8 +254,7 @@ def test_every_former_item_is_still_shown(app):
 def test_intro_above_tabs_and_one_line_per_tab(app):
     children = list(app.main.children.values())                  # an emptied loading slot, then the hero
     hero = next(c for c in children if getattr(c, "children", None))
-    title, intro = list(hero.children.values())[:2]
-    assert intro.value == "מוצאים יינות שקיבלו ניקוד גבוה ממה שהמחיר שלהם צפוי לתת"
+    assert hero.title[0].value == app.title[0].value               # texts: tests/test_landing.py
     assert len(hero.markdown) == 1 and not hero.caption           # one sentence under the title
     source = "כל המספרים מגיעים מתוצרי הריצה האחרונה של ה-Flow"
     assert any(source in c.value for c in _tab(app, "איך זה עובד").caption)
@@ -317,7 +318,7 @@ def _predict(app, country="US", province="California", variety="Pinot Noir", pri
 def test_price_chart_and_sentence_after_prediction(app):
     tab = _predict(app)
     assert len(tab.get("vega_lite_chart")) == 1
-    assert any(m.value == "**הניקוד הצפוי ליין כזה לפי מחיר**" for m in tab.markdown)
+    assert any(m.value == "**הציון הצפוי ליין כזה לפי מחיר**" for m in tab.markdown)
     ranking, data = ad.load_ranking(CONFIG), ad.load_all(CONFIG)
     low, high, _ = ad.price_band(ranking, "US", "Pinot Noir")
     row = {"vintage": 2014, "country": "US", "province": "California", "variety": "Pinot Noir",
@@ -363,7 +364,7 @@ def test_wine_card_after_selecting_a_row(app):
         assert f"<dt>{label}</dt><dd>{html.escape(value)}</dd>" in header
     assert 'class="wine-price">' + ad.money(first["price"]) in header
     assert html.escape(ad.score_text(first["points"])) in header and ad.signed(first["value_score"]) in header
-    assert f"ניקוד צפוי: {first['predicted']:.1f}" in header
+    assert f"ציון צפוי: {first['predicted']:.1f}" in header
     assert any(ad.value_sentence(first["value_score"]) in t for t in text)
     # The signed number next to the value sentence is isolated, in the card and in the example
     # caption under the table (otherwise the sign jumps to the wrong side in Hebrew text).
@@ -448,7 +449,7 @@ def test_css_is_injected_once_from_style_css(app):
     styles = [h for h in app.get("html") if "<style>" in h.proto.body]
     assert len(styles) == 1
     css = styles[0].proto.body
-    assert 'url("app/static/hero-cellar-barrels.webp")' in css and "data:image/svg+xml," in css
+    assert 'url("app/static/hero-cellar-wide.webp")' in css and "data:image/svg+xml," in css
     assert "{{" not in css and "base64" not in css
     # Streamlit sanitizes st.html with DOMPurify, which drops a whole <style> whose text has
     # anything tag-like ("<key>" in a comment did that), so the stylesheet must have no "<".
@@ -558,7 +559,7 @@ def test_every_insight_is_still_shown(app):
         for line in section.splitlines():
             line = line.strip().lstrip("-# ").strip()
             if line:
-                assert ad.localize_countries(line) in text, line
+                assert ad.localize_countries(ad.display_terms(line)) in text, line
 
 
 def _artifacts_copy(tmp_path, monkeypatch, drop=()):

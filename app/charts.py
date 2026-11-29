@@ -43,9 +43,9 @@ def price_curve(bands: pd.DataFrame, plateau_from: float) -> alt.Chart:
     domain = [float(bands["geo_mid"].min()) / 1.3, float(bands["geo_mid"].max()) * 1.3]
     x = alt.X("geo_mid:Q", title="מחיר", scale=alt.Scale(type="log", domain=domain, nice=False),
               axis=alt.Axis(format="$,.0f", values=[5, 10, 20, 50, 100, 200, 500, 1000]))
-    y = alt.Y("median_points:Q", title="ניקוד חציוני", scale=alt.Scale(zero=False, padding=12),
+    y = alt.Y("median_points:Q", title="ציון מבקרים חציוני", scale=alt.Scale(zero=False, padding=12),
               axis=alt.Axis(format="d", tickMinStep=1))
-    tooltip = [alt.Tooltip("band:N", title="טווח מחיר"), alt.Tooltip("median_points:Q", title="ניקוד חציוני"),
+    tooltip = [alt.Tooltip("band:N", title="טווח מחיר"), alt.Tooltip("median_points:Q", title="ציון מבקרים חציוני"),
                alt.Tooltip("count:Q", title="יינות", format=",")]
     line = alt.Chart(bands).mark_line(color=ad.CHART_COLORS["main"], point=alt.OverlayMarkDef(
         color=ad.CHART_COLORS["main"], size=50)).encode(x=x, y=y, tooltip=tooltip)
@@ -66,12 +66,12 @@ def value_scatter(groups: pd.DataFrame, median_price: float, median_points: floa
     tooltip = [alt.Tooltip("label:N", title=name_title)]
     if kind == "country":
         tooltip.append(alt.Tooltip("name:N", title="Country"))
-    tooltip += [alt.Tooltip("median_points:Q", title="ניקוד חציוני"),
+    tooltip += [alt.Tooltip("median_points:Q", title="ציון מבקרים חציוני"),
                 alt.Tooltip("median_price:Q", title="מחיר חציוני", format="$,.0f"),
                 alt.Tooltip("count:Q", title="יינות", format=",")]
     x = alt.X("median_price:Q", title="מחיר חציוני", axis=alt.Axis(format="$,.0f"),
               scale=alt.Scale(zero=False, nice=True))
-    y = alt.Y("median_points:Q", title="ניקוד חציוני", scale=alt.Scale(zero=False, nice=True, padding=14),
+    y = alt.Y("median_points:Q", title="ציון מבקרים חציוני", scale=alt.Scale(zero=False, nice=True, padding=14),
               axis=alt.Axis(format="d", tickMinStep=1))
     points = alt.Chart(groups).mark_circle(size=110, opacity=0.95).encode(x=x, y=y, color=color, tooltip=tooltip)
     # Labels only for the value list (the rest: tooltip), one label per position, so names
@@ -106,10 +106,10 @@ def points_hist(hist: pd.DataFrame) -> alt.Chart:
                       # one column, top to bottom from "סביר" to "קלאסי": no left/right reading order
                       legend=alt.Legend(orient="right", direction="vertical", columns=1, symbolType="square"))
     return _style(alt.Chart(hist).mark_bar().encode(
-        x=alt.X("points:O", title="ניקוד", axis=alt.Axis(labelAngle=0)),
+        x=alt.X("points:O", title="ציון המבקרים", axis=alt.Axis(labelAngle=0)),
         y=alt.Y("count:Q", title="יינות", axis=alt.Axis(format=",.0f")),
         color=color,
-        tooltip=[alt.Tooltip("points:O", title="ניקוד"), alt.Tooltip("label:N", title="דרגה"),
+        tooltip=[alt.Tooltip("points:O", title="ציון המבקרים"), alt.Tooltip("label:N", title="דרגה"),
                  alt.Tooltip("count:Q", title="יינות", format=",")]))
 
 
@@ -128,7 +128,7 @@ def vintage_line(vintages: pd.DataFrame) -> alt.Chart:
         color=ad.CHART_COLORS["main"], size=40)).encode(
         x=alt.X("vintage:Q", title="בציר", scale=alt.Scale(zero=False, nice=False),
                 axis=alt.Axis(format="d", tickCount=5)),
-        y=alt.Y("mean_points:Q", title="ניקוד ממוצע", scale=alt.Scale(zero=False, padding=10)),
+        y=alt.Y("mean_points:Q", title="ציון מבקרים ממוצע", scale=alt.Scale(zero=False, padding=10)),
         tooltip=[alt.Tooltip("vintage:Q", title="בציר", format="d"),
-                 alt.Tooltip("mean_points:Q", title="ניקוד ממוצע", format=".2f"),
+                 alt.Tooltip("mean_points:Q", title="ציון מבקרים ממוצע", format=".2f"),
                  alt.Tooltip("count:Q", title="יינות", format=",")]))
