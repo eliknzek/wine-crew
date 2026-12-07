@@ -16,6 +16,9 @@ from wine_crew import sommelier as som
 from wine_crew.config import REPO_ROOT, load_config, resolve_path
 from wine_crew.number_check import number_tokens
 
+sys.path.insert(0, str(REPO_ROOT / "app"))
+import landing  # noqa: E402  (app/landing.py: page_script and the film's markup)
+
 APP = str(REPO_ROOT / "app" / "streamlit_app.py")
 CONFIG = load_config()
 pytestmark = pytest.mark.skipif(not resolve_path(CONFIG, "value_ranking").exists(), reason="artifacts not present")
@@ -96,7 +99,7 @@ def test_sections_are_in_order_and_the_anchor_is_right_above_the_tabs(app):
 def test_hero_fills_the_screen_and_is_never_cut():
     hero = re.search(r"\.st-key-hero \{([^}]*)\}", CSS)[1]
     assert "min-height: 100vh; min-height: 100svh;" in hero and not re.search(r"(?<!-)height: 100", hero)
-    assert "var(--hero-photo)" in hero
+    assert "var(--hero-photo)" in re.search(r"\.st-key-hero::before \{([^}]*)\}", CSS)[1]
     assert re.search(r"@media \(max-width: 640px\), \(max-aspect-ratio: 3/4\) \{\s*:root \{ --hero-photo: "
                      r'url\("app/static/hero-cellar-tall\.webp"\)', CSS)
     assert re.search(r'\[data-testid="stHeader"\] \{ background: transparent; pointer-events: none; \}', CSS)
@@ -115,7 +118,7 @@ def test_hero_photos():
 def test_the_loading_screen_uses_the_same_photo():
     rule = re.search(r"\.karmi-think-load \{([^}]*)\}", CSS)[1]
     assert "position: fixed; inset: 0" in rule and "var(--hero-photo)" in rule and "var(--hero-shade)" in rule
-    assert "background: var(--hero-shade), var(--hero-photo)" in re.search(r"\.st-key-hero \{([^}]*)\}", CSS)[1]
+    assert "background: var(--hero-shade), var(--hero-photo)" in re.search(r"\.st-key-hero::before \{([^}]*)\}", CSS)[1]
 
 
 # --------------------------------------------------------------------------- Karmi in the opening
@@ -151,8 +154,9 @@ def test_intro_files_are_small_silent_and_transparent():
 def test_intro_plays_once_and_only_on_the_first_run_of_a_session(app):
     first = _body(app, "hero-karmi")
     assert first.count("<video") == 1 and " loop" not in first
-    for attribute in ("autoplay", "muted", "playsinline", 'aria-hidden="true"'):
+    for attribute in ("muted", "playsinline", 'preload="none"', 'aria-hidden="true"'):
         assert attribute in first
+    assert "autoplay" not in first                    # page_script plays it once the opening is shown
     assert 'poster="app/static/karmi-intro-first.webp"' in first
     count = len(_bodies(app))
     app.multiselect(key="value_countries").select("Italy").run()
@@ -553,3 +557,49 @@ def test_source_mentions_the_old_word_only_where_it_must():
         for line in path.read_text(encoding="utf-8").splitlines():
             if OLD_WORD in line:
                 assert re.search(allowed.get(path.name, r"$^"), line), (path.name, line)
+
+
+# --------------------------------------------------------------------------- loading the opening
+
+def test_opening_and_loading_screen_have_an_almost_black_base():
+    assert re.search(r"--hero-base: #0B0908;", CSS)
+    hero = re.search(r"\.st-key-hero \{([^}]*)\}", CSS)[1]
+    assert "background: var(--hero-base);" in hero and "isolation: isolate;" in hero and "position: relative;" in hero
+    layer = re.search(r"\.st-key-hero::before \{([^}]*)\}", CSS)[1]
+    assert "z-index: -1" in layer and "inset: 0" in layer
+    load = re.search(r"\.karmi-think-load \{([^}]*)\}", CSS)[1]
+    assert load.rstrip().endswith("no-repeat, var(--hero-base);")
+
+
+def test_opening_appears_as_a_whole_with_a_fallback_and_at_once_under_reduced_motion():
+    hidden = re.search(r"\.st-key-hero::before, \.st-key-hero > \* \{([^}]*)\}", CSS)[1]
+    assert "opacity: 0" in hidden and "animation: hero-in 0.3s ease-out 2s forwards" in hidden   # fallback
+    ready = re.search(r"html\.hero-ready \.st-key-hero::before, html\.hero-ready \.st-key-hero > \* \{([^}]*)\}", CSS)[1]
+    assert "opacity: 1" in ready and "animation: none" in ready and "transition: opacity 0.3s" in ready
+    reduced = CSS[CSS.index("@media (prefers-reduced-motion: reduce)"):]
+    assert ".st-key-hero::before, .st-key-hero > * { opacity: 1; animation: none; transition: none; }" in reduced
+    assert "html.karmi-still .hero-karmi-video { display: none !important; }" in CSS
+    assert "html.karmi-still .hero-karmi-still { display: block;" in CSS
+
+
+def test_page_script_waits_for_this_screens_photo_at_most_two_seconds():
+    script = landing.page_script()
+    assert landing.HERO_WAIT_MS == 2000 and "setTimeout(done, 2000)" in script
+    # the same photo choice as style.css
+    assert f"@media {landing.HERO_PHOTO_QUERY} {{" in CSS
+    tall, wide = landing.HERO_PHOTOS
+    assert f"matchMedia('{landing.HERO_PHOTO_QUERY}').matches ? '{tall}' : '{wide}'" in script
+    assert re.search(rf'@media {re.escape(landing.HERO_PHOTO_QUERY)} \{{\s*:root \{{ --hero-photo: url\("{tall}"\)', CSS)
+    assert f'--hero-photo: url("{wide}")' in CSS
+    assert "prefers-reduced-motion: reduce" in script and "if (reduce) show();" in script
+    assert "root.classList.add('hero-ready')" in script
+
+
+def test_film_waits_for_the_opening_and_ios_gets_the_last_frame():
+    script = landing.page_script()
+    assert "/iP(hone|ad|od)/.test(navigator.userAgent)" in script
+    assert "navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1" in script     # iPadOS
+    assert "if (ios) root.classList.add('karmi-still');" in script
+    assert "if (ios || reduce || !root.classList.contains('hero-ready')) return;" in script  # never before shown
+    assert f"img.src = '{landing.KARMI_LAST}'" in script and (STATIC / "karmi-intro-last.webp").exists()
+    assert 'preload="none"' in landing.KARMI_VIDEO and "autoplay" not in landing.KARMI_VIDEO

@@ -62,7 +62,8 @@ def load_style(css_fingerprint: tuple) -> str:  # noqa: ARG001 - cache key only
     return f"<style>{css}</style>"
 
 
-# The only CSS injection in the app.
+# The only CSS injection in the app. (Not st.markdown: with HTML it waits for its own lazily loaded
+# code too, which on a slow network came even later than st.html's, measured on Slow 4G.)
 st.html(load_style(ad.file_fingerprint([STYLE_FILE, *sorted(ASSETS.glob("*.svg"))])))
 
 # Until the data and the model are loaded (a cold cache: after a deploy or a sleep), Karmi waits in
