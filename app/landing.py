@@ -34,11 +34,15 @@ KARMI_BUTTON = "לשוחח עם כרמי"
 KARMI_ALT = "כרמי מרים כוס יין וקורץ"
 # Karmi pours, tastes, raises his glass and winks: once, no loop, no sound, and it stays on its last
 # frame. The order matters: Safari plays WebM without its transparency, so the HEVC file is first;
-# Chrome and Firefox skip video/quicktime and take the WebM. With reduced motion no <source> matches,
-# so no video is fetched: style.css hides the <video>, and the <picture> (whose <img> has no src, so
-# it fetches nothing otherwise) shows the last frame.
+# Chrome and Firefox skip video/quicktime and take the WebM. No autoplay and preload="none": nothing
+# is fetched until page_script plays it, once the opening is shown (so it does not compete with the
+# photo); without the script the poster stays. On iPhone and iPad it is never played: the script
+# shows the last frame instead (HEVC transparency is wrong there). With reduced motion no <source>
+# matches: style.css hides the <video>, and the <picture> (whose <img> has no src, so it fetches
+# nothing otherwise) shows the last frame.
+KARMI_LAST = "app/static/karmi-intro-last.webp"
 KARMI_VIDEO = (
-    '<video class="hero-karmi-video" autoplay muted playsinline aria-hidden="true" width="356" height="760" '
+    '<video class="hero-karmi-video" muted playsinline preload="none" aria-hidden="true" width="356" height="760" '
     'poster="app/static/karmi-intro-first.webp">'
     '<source src="app/static/karmi-intro.mov" type=\'video/quicktime; codecs="hvc1"\' '
     'media="(prefers-reduced-motion: no-preference)">'
@@ -78,21 +82,56 @@ def hero_arrow() -> str:
     return f'<a class="hero-arrow" href="#{NEXT_SECTION}" aria-label="גלילה אל איך זה עובד"><span></span></a>'
 
 
+# The opening photo for this screen: the same choice as --hero-photo in style.css.
+HERO_PHOTO_QUERY = "(max-width: 640px), (max-aspect-ratio: 3/4)"
+HERO_PHOTOS = ("app/static/hero-cellar-tall.webp", "app/static/hero-cellar-wide.webp")   # (query matches, not)
+HERO_WAIT_MS = 2000
+
+
 def page_script() -> str:
-    """The one script in the app; it runs once per page. First: Chrome sometimes does not start the
-    opening's muted autoplay film (about one load in twenty in our checks), so it is asked to play, now
-    or when it is ready (the script may run before the film is in the page); where a browser refuses,
-    the poster stays. Second: a click on a link to the tools also opens the first tab ("מצא יין שווה"),
-    then scrolls (smoothly or not, as style.css says). Streamlit has no way to do both from the server: a link does not reach
-    it, and a button does not scroll. Without this script, or if Streamlit's markup changes, the link
-    still scrolls to the tools. Registered once per page, whatever the number of reruns."""
+    """The one script in the app; it runs once per page.
+
+    1. The opening: style.css keeps it hidden (its dark base only) until <html> gets "hero-ready".
+       The script adds it once this screen's photo has loaded, or after HERO_WAIT_MS at most, and the
+       photo and the text fade in together. (Without the script, style.css fades it in after 2s.)
+    2. iPhone and iPad (iPadOS says "MacIntel" but has touch): "karmi-still" on <html> shows the
+       film's last frame instead, before anything of the film is fetched; the opening also waits for
+       that frame. Elsewhere the film is played only once the opening is shown (Chrome sometimes
+       needs this anyway), and not with reduced motion.
+    3. A click on a link to the tools also opens the first tab ("מצא יין שווה"), then scrolls
+       (smoothly or not, as style.css says). Streamlit has no way to do both from the server: a link
+       does not reach it, and a button does not scroll. Without this script, or if Streamlit's
+       markup changes, the link still scrolls to the tools.
+    Registered once per page, whatever the number of reruns."""
+    tall, wide = HERO_PHOTOS
     return f"""<script>if (!window.wineToolsLink) {{ window.wineToolsLink = true;
+const root = document.documentElement;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (ios) root.classList.add('karmi-still');
+const load = (src) => new Promise((done) => {{
+  const img = new Image(); img.fetchPriority = 'high'; img.onload = img.onerror = done; img.src = src;
+}});
+const showStill = () => document.querySelectorAll('.hero-karmi-still img').forEach((img) => {{ if (!img.src) img.src = '{KARMI_LAST}'; }});
 const startFilm = (film) => {{
-  if (film && film.matches && film.matches('.hero-karmi-video') && film.paused && !film.currentTime
-      && !matchMedia('(prefers-reduced-motion: reduce)').matches) film.play().catch(() => {{}});
+  if (ios || reduce || !root.classList.contains('hero-ready')) return;
+  if (film && film.matches && film.matches('.hero-karmi-video') && film.paused && !film.currentTime) {{
+    film.preload = 'auto'; film.play().catch(() => {{}});
+  }}
 }};
+const show = () => {{
+  if (root.classList.contains('hero-ready')) return;
+  if (ios) showStill();
+  root.classList.add('hero-ready');
+  startFilm(document.querySelector('.hero-karmi-video'));
+}};
+const waits = [load(matchMedia('{HERO_PHOTO_QUERY}').matches ? '{tall}' : '{wide}')];
+if (ios) waits.push(load('{KARMI_LAST}'));
+if (reduce) show();
+Promise.race([Promise.all(waits), new Promise((done) => setTimeout(done, {HERO_WAIT_MS}))]).then(show);
 document.addEventListener('canplay', (event) => startFilm(event.target), true);
-startFilm(document.querySelector('.hero-karmi-video'));
+new MutationObserver(() => {{ if (ios && root.classList.contains('hero-ready')) showStill(); }})
+  .observe(document.body, {{ childList: true, subtree: true }});
 document.addEventListener('click', (event) => {{
   const link = event.target.closest && event.target.closest('a[href="#{ANCHOR}"]');
   const tools = document.getElementById('{ANCHOR}');

@@ -24,6 +24,9 @@
      one is just above it), so the photo still shows through. Black: the photo keeps its own colors. */
   --hero-overlay-rgb: 0, 0, 0;
   --hero-overlay-min: 0.55;
+  /* Under the opening photo until it arrives: almost black (the black shade over the cream page
+     was grey). Also the loading screen's. */
+  --hero-base: #0B0908;
   /* The numbers strip keeps the deep wine red shade (lowest passing value 0.60). */
   --numbers-overlay-rgb: 74, 8, 16;
   --numbers-overlay-min: 0.61;
@@ -81,6 +84,7 @@
      (RTL), moves left by half the column, then right by half its own (window) width. */
   width: 100vw; max-width: 100vw;
   position: relative; right: 50%; transform: translateX(50%);
+  isolation: isolate;   /* the photo layer (::before, z-index -1) stays inside, above the dark base */
   /* Background edge to edge; the text inside keeps the content column's width: side padding =
      (window - content width) / 2, where content width = min(page-max, window) - 2 * page-pad. */
   /* At least the whole screen (more only if the text needs it, so it is never cut); room at the top
@@ -88,9 +92,24 @@
   min-height: 100vh; min-height: 100svh; justify-content: center;
   padding: 4rem max(var(--page-pad), calc(50vw - var(--page-max) / 2 + var(--page-pad))) 5.5rem;
   gap: 1rem;
-  background: var(--hero-shade), var(--hero-photo) center / cover no-repeat;
+  background: var(--hero-base);
   text-align: center;
 }
+/* The photo (with its shade) is a layer under the content, so it can appear together with it. */
+.st-key-hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: var(--hero-shade), var(--hero-photo) center / cover no-repeat;
+}
+/* The opening appears as a whole, once its photo is ready: page_script adds "hero-ready" to html
+   when the photo has loaded (at most 2 seconds after it runs), and the photo and everything on it
+   fade in over 0.3 seconds. Until then only the dark base shows. The photo is already being fetched
+   (an invisible layer still loads). If the script never runs, the same fade starts by itself after
+   2 seconds. With reduced motion, everything shows at once (below). */
+.st-key-hero::before, .st-key-hero > * { opacity: 0; animation: hero-in 0.3s ease-out 2s forwards; }
+html.hero-ready .st-key-hero::before, html.hero-ready .st-key-hero > * {
+  opacity: 1; animation: none; transition: opacity 0.3s ease-out;
+}
+@keyframes hero-in { to { opacity: 1; } }
 /* Karmi: fixed height and ratio, so nothing moves when the film or the picture arrives. The soft
    shadow under his shoes keeps him from floating. */
 .hero-karmi {
@@ -103,6 +122,10 @@
 }
 .hero-karmi video, .hero-karmi img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .hero-karmi-still { display: none; }
+/* iPhone and iPad (page_script adds "karmi-still"): the film's transparency is wrong there (a light
+   box around Karmi), so only its last frame, and the film is never fetched. */
+html.karmi-still .hero-karmi-video { display: none !important; }
+html.karmi-still .hero-karmi-still { display: block; height: 100%; }
 .hero-label { color: #FFFFFF; font-size: 0.85rem; letter-spacing: 0.04em; text-align: center; direction: rtl; }
 .cta, .st-key-open_karmi button {
   padding: 0.8rem 2.2rem; border-radius: 2px;
@@ -641,7 +664,7 @@
 /* First load: in the middle of the screen, bigger, over the opening photo. */
 .karmi-think-load {
   position: fixed; inset: 0; z-index: 10; flex-direction: column; justify-content: center; gap: 1rem;
-  background: var(--hero-shade), var(--hero-photo) center / cover no-repeat;
+  background: var(--hero-shade), var(--hero-photo) center / cover no-repeat, var(--hero-base);
 }
 .karmi-think-load .karmi-think-face { width: 96px; height: 96px; border-width: 2px; }
 .karmi-think-load .karmi-think-bubble { font-size: 1.1rem; padding: 0.6rem 1.1rem; }
@@ -665,6 +688,7 @@
   .karmi-think-rotate span:first-child { opacity: 1; }
   .hero-karmi-video { display: none !important; }   /* no film: its last frame */
   .hero-karmi-still { display: block; height: 100%; }
+  .st-key-hero::before, .st-key-hero > * { opacity: 1; animation: none; transition: none; }   /* at once */
   .karmi-video { display: none; }   /* the still image (the circle's background) stays */
 }
 

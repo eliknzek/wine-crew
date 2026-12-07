@@ -751,12 +751,13 @@ def test_css_animates_only_the_buttons_drawing_never_the_panel():
     css = re.sub(r"/\*.*?\*/", "", (REPO_ROOT / "app" / "style.css").read_text(encoding="utf-8"), flags=re.S)
     rules = re.findall(r"([^{}]+)\{([^{}]*)\}", css)
     for selector, body in rules:
-        animated = re.search(r"animation\s*:\s*(?!none)", body)
+        animated = re.search(r"animation\s*:(?!\s*none)", body)   # "animation: none" is not an animation
         if not animated:
             continue
         parts = [p.strip() for p in selector.split(",")]
         assert not any(p in (".st-key-karmi",) or "stPopoverBody" in p or "karmi_panel" in p for p in parts), selector
-        assert all(p.endswith(("::before", "::after")) or "karmi-think" in p or p.endswith(".hero-arrow span") for p in parts), selector
+        assert all(p.endswith(("::before", "::after")) or "karmi-think" in p or p.endswith(".hero-arrow span")
+                   or p == ".st-key-hero > *" for p in parts), selector   # the opening's fade-in
     stop = re.search(r"\.st-key-karmi:has\(\.karmi-open\) button::before,\s*"
                      r"\.st-key-karmi:has\(\.karmi-open\) button::after\s*\{([^}]*)\}", css)
     assert stop and "animation: none" in stop.group(1)
