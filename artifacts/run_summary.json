@@ -1,9 +1,9 @@
 {
-  "run_id": "20261119-112625-1902bf",
+  "run_id": "20261209-103856-2b3dfc",
   "status": "passed",
-  "started_at": "2026-11-19T11:26:25Z",
-  "finished_at": "2026-11-19T11:27:27Z",
-  "seconds": 61.4,
+  "started_at": "2026-12-09T10:38:56Z",
+  "finished_at": "2026-12-09T10:39:54Z",
+  "seconds": 57.6,
   "raw_sha256": "52af2643c8ac29f010f0cc629dfbdda1c74aa0f332d11762af9ef3de4e567ac9",
   "rows": {
     "raw": 129971,
@@ -38,64 +38,64 @@
   },
   "crews": {
     "crew1": {
-      "seconds": 23.0,
-      "requests": 6,
-      "input_tokens": 10413,
+      "seconds": 27.4,
+      "requests": 5,
+      "input_tokens": 9383,
       "cached_input_tokens": 1408,
-      "output_tokens": 1175,
-      "cost_usd": 0.002161,
+      "output_tokens": 1201,
+      "cost_usd": 0.002022,
       "crewai_reported": {
-        "total_tokens": 11588,
-        "prompt_tokens": 10413,
+        "total_tokens": 10584,
+        "prompt_tokens": 9383,
         "cached_prompt_tokens": 1408,
-        "completion_tokens": 1175,
+        "completion_tokens": 1201,
         "reasoning_tokens": 0,
         "cache_creation_tokens": 0,
-        "successful_requests": 6
+        "successful_requests": 5
       },
       "requests_by_task": {
         "clean_task": {
           "requests": 1,
-          "input_tokens": 388,
+          "input_tokens": 390,
           "cached_input_tokens": 0,
-          "output_tokens": 126,
+          "output_tokens": 128,
           "guardrail_retries": 0
         },
         "eda_task": {
-          "requests": 2,
-          "input_tokens": 1797,
+          "requests": 1,
+          "input_tokens": 739,
           "cached_input_tokens": 0,
-          "output_tokens": 295,
+          "output_tokens": 309,
           "guardrail_retries": 0
         },
         "insights_task": {
           "requests": 2,
-          "input_tokens": 7114,
+          "input_tokens": 7128,
           "cached_input_tokens": 1408,
-          "output_tokens": 541,
+          "output_tokens": 543,
           "guardrail_retries": 0
         },
         "contract_task": {
           "requests": 1,
-          "input_tokens": 1114,
+          "input_tokens": 1126,
           "cached_input_tokens": 0,
-          "output_tokens": 213,
+          "output_tokens": 221,
           "guardrail_retries": 0
         }
       }
     },
     "crew2": {
-      "seconds": 38.1,
+      "seconds": 29.9,
       "requests": 5,
-      "input_tokens": 4978,
-      "cached_input_tokens": 1408,
-      "output_tokens": 1074,
-      "cost_usd": 0.001285,
+      "input_tokens": 5038,
+      "cached_input_tokens": 1536,
+      "output_tokens": 1101,
+      "cost_usd": 0.001301,
       "crewai_reported": {
-        "total_tokens": 6052,
-        "prompt_tokens": 4978,
-        "cached_prompt_tokens": 1408,
-        "completion_tokens": 1074,
+        "total_tokens": 6139,
+        "prompt_tokens": 5038,
+        "cached_prompt_tokens": 1536,
+        "completion_tokens": 1101,
         "reasoning_tokens": 0,
         "cache_creation_tokens": 0,
         "successful_requests": 5
@@ -103,43 +103,43 @@
       "requests_by_task": {
         "validate_task": {
           "requests": 1,
-          "input_tokens": 312,
+          "input_tokens": 318,
           "cached_input_tokens": 0,
-          "output_tokens": 118,
+          "output_tokens": 124,
           "guardrail_retries": 0
         },
         "features_task": {
           "requests": 1,
-          "input_tokens": 357,
+          "input_tokens": 365,
           "cached_input_tokens": 0,
-          "output_tokens": 116,
+          "output_tokens": 122,
           "guardrail_retries": 0
         },
         "train_task": {
           "requests": 1,
-          "input_tokens": 656,
+          "input_tokens": 672,
           "cached_input_tokens": 0,
-          "output_tokens": 222,
+          "output_tokens": 234,
           "guardrail_retries": 0
         },
         "model_card_task": {
           "requests": 2,
-          "input_tokens": 3653,
-          "cached_input_tokens": 1408,
-          "output_tokens": 618,
+          "input_tokens": 3683,
+          "cached_input_tokens": 1536,
+          "output_tokens": 621,
           "guardrail_retries": 0
         }
       }
     }
   },
   "tokens": {
-    "requests": 11,
-    "input_tokens": 15391,
-    "cached_input_tokens": 2816,
-    "output_tokens": 2249
+    "requests": 10,
+    "input_tokens": 14421,
+    "cached_input_tokens": 2944,
+    "output_tokens": 2302
   },
-  "total_cost_usd": 0.003446,
-  "log": "logs/run_20261119-112625.log",
+  "total_cost_usd": 0.003323,
+  "log": "logs/run_20261209-103856.log",
   "artifacts": {
     "clean_csv": "artifacts/analyst/clean_data.csv",
     "contract_json": "artifacts/analyst/dataset_contract.json",
